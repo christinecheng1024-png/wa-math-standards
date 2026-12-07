@@ -1,0 +1,605 @@
+/* WA Math Standards Search — no build step, no dependencies. */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    q: $("q"), level: $("level"), domain: $("domain"), cat: $("cat"), lang: $("lang"),
+    onlyPriority: $("onlyPriority"), onlyNew: $("onlyNew"), showOld: $("showOld"),
+    results: $("results"), summary: $("summary"), loading: $("loading"),
+  };
+
+  let DATA = null;          // standards.json
+  let TR = null;            // translations.json (loaded on demand)
+  let trLoading = null;
+  let current = [];         // records currently listed (for projector navigation)
+  const courseName = {};
+  const catInfo = { K8: {}, HS: {} };
+
+  // ---------- Utilities ----------
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove("show"), 1600);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast("Copied");
+  }
+
+  // ---------- Text formatting ----------
+  // Split standard text into lines: sub-parts like "a. ..." become their own items.
+  function parseLines(text) {
+    return text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+      const m = l.match(/^([a-z])\.\s*(.*)$/);
+      if (m) return { sub: m[1], text: m[2] };
+      return { text: l };
+    });
+  }
+
+  function highlight(text, terms) {
+    if (!terms || !terms.length) return esc(text);
+    const re = new RegExp("(" + terms.map(reEsc).join("|") + ")", "gi");
+    return text.split(re).map((part, i) => (i % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part))).join("");
+  }
+
+  function textHTML(text, terms) {
+    return '<div class="std-text">' + parseLines(text).map((l) => {
+      if (l.sub) return '<div class="sub"><span class="sub-l">' + l.sub + '.</span><span>' + highlight(l.text, terms) + "</span></div>";
+      const note = /^Plus standards are addressed/i.test(l.text) ? ' class="note"' : "";
+      return "<p" + note + ">" + highlight(l.text, terms) + "</p>";
+    }).join("") + "</div>";
+  }
+
+  function plainText(code, text, label) {
+    const lines = parseLines(text);
+    const head = code + (label ? " (" + label + ")" : "") + " – ";
+    return lines.map((l, i) => (l.sub ? l.sub + ". " + l.text : (i === 0 ? head : "") + l.text)).join("\n");
+  }
+
+  // ---------- Records ----------
+  function gradeLabel(g) { return g === "K" ? "Kindergarten" : "Grade " + g; }
+  function coursesLabel(list) { return list.map((c) => courseName[c] || c).join(", "); }
+  function catLabel(s) {
+    const info = catInfo[s.band][s.cat];
+    if (!info) return s.cat;
+    return s.band === "HS" ? info.label + " " + info.name : s.cat + " " + info.name;
+  }
+
+  function prepare() {
+    DATA.meta.courses.forEach((c) => { courseName[c.id] = c.name; });
+    DATA.meta.catsK8.forEach((c) => { catInfo.K8[c.id] = c; });
+    DATA.meta.catsHS.forEach((c) => { catInfo.HS[c.id] = c; });
+
+    for (const s of DATA.standards) {
+      // Code keys: lists of code segments that a typed code can match.
+      const keys = [];
+      const add = (code) => { if (code) keys.push(code.toLowerCase().split(/[\s.\-]+/).filter(Boolean)); };
+      if (!s.removed) {
+        const p = s.code.split(".");                 // M, 7, R, RP, 2
+        add(s.code);
+        add(p.slice(1).join("."));                  // 7.R.RP.2
+        add([p[1], p[3], p[4]].join("."));          // 7.RP.2
+        if (s.band === "HS") add([p[3], p[4]].join("."));   // ASSE.1
+      }
+      if (s.old) {
+        const o = s.old.code;                        // 7.RP.A.2 or HSA.SSE.A.1
+        add(o);
+        const op = o.split(".");
+        if (op.length === 4) add([op[0], op[1], op[3]].join("."));  // 7.RP.2 / HSA.SSE.1
+        const hs = o.match(/^HS([A-Z])\.(\w+)\.(\w)\.(\d+)$/);
+        if (hs) {
+          add(hs[1] + "." + hs[2] + "." + hs[3] + "." + hs[4]);     // A.SSE.A.1 (= A-SSE.A.1)
+          add(hs[1] + "." + hs[2] + "." + hs[4]);                    // A-SSE.1
+          add(hs[1] + hs[2] + "." + hs[4]);                          // ASSE.1
+        }
+      }
+      s._keys = keys;
+
+      const words = [];
+      if (s.band === "K8") words.push(gradeLabel(s.grade), s.grade === "K" ? "K" : "");
+      else words.push("high school", coursesLabel(s.courses), s.courses.join(" "));
+      words.push(s.domain, catLabel(s));
+      s._newText = fold(s.versions.map((v) => v.text).join("\n"));
+      s._oldText = s.old ? fold(s.old.text) : "";
+      s._meta = fold(words.join(" "));
+    }
+  }
+
+  // ---------- Search ----------
+  function parseQuery(raw) {
+    const q = raw.trim();
+    if (!q) return { kind: "none" };
+    // A code: no spaces, has a separator, starts with a letter/number and has a digit.
+    if (/^[A-Za-z0-9]+([.\-][A-Za-z0-9+]+)+\.?$/.test(q) && /\d|^m\./i.test(q)) {
+      let parts = q.toLowerCase().split(/[.\-]+/).filter(Boolean);
+      const last = parts[parts.length - 1];
+      const sub = last.match(/^(\d+)([a-z])$/);   // 7.RP.A.2a -> part a
+      if (sub) parts[parts.length - 1] = sub[1];
+      return { kind: "code", parts, sub: sub ? sub[2] : null };
+    }
+    // Grade or course named in the query ("grade 7", "7th grade", "kindergarten", "algebra 1", "integrated 2")
+    let rest = " " + q + " ", grade = null, course = null;
+    const take = (re, fn) => { rest = rest.replace(re, (...m) => { fn(m); return " "; }); };
+    take(/\s(?:grade|gr\.?)\s*(k|[1-8])(?=\s)/i, (m) => { grade = m[1].toUpperCase(); });
+    take(/\s([1-8])(?:st|nd|rd|th)[\s-]+grade(?=\s)/i, (m) => { grade = m[1]; });
+    take(/\s(?:kindergarten|kinder)(?=\s)/i, () => { grade = "K"; });
+    take(/\s(?:algebra|alg\.?)\s*(1|2|i|ii)(?=\s)/i, (m) => { course = /^(2|ii)$/i.test(m[1]) ? "ALG 2" : "ALG 1"; });
+    take(/\s(?:integrated|int\.?)\s*(?:math\s*)?([1-3])(?=\s)/i, (m) => { course = "INT " + m[1]; });
+    take(/\s(?:third[\s-]credit|3rd[\s-]credit)(?:\s+math)?(?=\s)/i, () => { course = "HS-3rd Cr+"; });
+    const terms = [];
+    rest.replace(/"([^"]+)"|(\S+)/g, (_, phrase, word) => { terms.push(fold(phrase || word)); });
+    return { kind: terms.length || grade || course ? "words" : "none", terms: terms.filter(Boolean), grade, course };
+  }
+
+  function codeScore(s, parts) {
+    let best = 0;
+    for (const key of s._keys) {
+      if (key.length < parts.length) continue;
+      let ok = true;
+      for (let i = 0; i < parts.length - 1; i++) if (key[i] !== parts[i]) { ok = false; break; }
+      if (!ok) continue;
+      const lastK = key[parts.length - 1], lastP = parts[parts.length - 1];
+      if (lastK === lastP) best = Math.max(best, key.length === parts.length ? 3 : 2);
+      else if (lastK.startsWith(lastP)) best = Math.max(best, 1);
+    }
+    return best;
+  }
+
+  function wordScore(s, terms) {
+    let score = 0, onlyOld = true;
+    for (const t of terms) {
+      const inNew = s._newText.includes(t), inMeta = s._meta.includes(t), inOld = s._oldText.includes(t);
+      if (!inNew && !inMeta && !inOld) return { score: 0 };
+      if (inNew || inMeta) onlyOld = false;
+      score += (inNew ? 3 : 0) + (inMeta ? 2 : 0) + (inOld ? 1 : 0);
+    }
+    return { score, onlyOld };
+  }
+
+  function readState() {
+    return {
+      q: els.q.value, level: els.level.value, domain: els.domain.value, cat: els.cat.value,
+      lang: els.lang.value, pri: els.onlyPriority.checked, nw: els.onlyNew.checked, old: els.showOld.checked,
+    };
+  }
+
+  function filterAndRank(st) {
+    const pq = parseQuery(st.q);
+    const course = st.level.startsWith("c:") ? st.level.slice(2) : null;
+    const out = [];
+    for (const s of DATA.standards) {
+      // Removed standards appear only for code searches.
+      if (s.removed && pq.kind !== "code") continue;
+      if (st.level) {
+        if (st.level === "HS") { if (s.band !== "HS") continue; }
+        else if (course) { if (s.band !== "HS" || !s.courses.includes(course)) continue; }
+        else if (s.band !== "K8" || s.grade !== st.level) continue;
+      }
+      if (st.domain && s.domain !== st.domain) continue;
+      if (st.cat) {
+        const [band, id] = st.cat.split(":");
+        if (s.band !== band || s.cat !== id) continue;
+      }
+      if (st.pri) {
+        const p = s.band === "K8" ? s.priority : (course ? s.priorityIn.includes(course) : s.priorityIn.length > 0);
+        if (!p) continue;
+      }
+      if (st.nw && !s.isNew) continue;
+
+      let score = 1, onlyOld = false;
+      if (pq.kind === "code") {
+        score = codeScore(s, pq.parts);
+        if (!score) continue;
+      } else if (pq.kind === "words") {
+        if (pq.grade && (s.band !== "K8" || s.grade !== pq.grade)) continue;
+        if (pq.course && (s.band !== "HS" || !s.courses.includes(pq.course))) continue;
+        const r = pq.terms.length ? wordScore(s, pq.terms) : { score: 1, onlyOld: false };
+        if (!r.score) continue;
+        score = r.score; onlyOld = r.onlyOld;
+      }
+      out.push({ s, score, onlyOld });
+    }
+    if (pq.kind !== "none") out.sort((a, b) => b.score - a.score || a.s.order - b.s.order);
+    return { list: out, pq, course: course || pq.course || null };
+  }
+
+  // ---------- Rendering ----------
+  function versionsFor(s, course) {
+    if (course && s.versions.length > 1) return s.versions.filter((v) => v.courses.includes(course));
+    return s.versions;
+  }
+
+  function translationHTML(s, st) {
+    if (!st.lang || s.removed) return "";
+    if (!TR) return '<div class="translation"><div class="tr-label">Loading translation…</div></div>';
+    const t = TR[s.code];
+    if (!t || !t[st.lang]) return "";
+    const langName = DATA.meta.langs.find((l) => l.id === st.lang).name;
+    let note = "";
+    if (s.versions.length > 1) {
+      note = t.v >= 0
+        ? " — translation of the " + coursesLabel(s.versions[t.v].courses) + " wording"
+        : " — translation covers the full standard, including parts some courses don’t teach";
+    }
+    return '<div class="translation" lang="' + st.lang + '"><div class="tr-label" lang="en">' + esc(langName + note) +
+      "</div>" + textHTML(t[st.lang], []) + "</div>";
+  }
+
+  function cardHTML(item, idx, ctx) {
+    const { s, onlyOld } = item;
+    const { st, course, terms } = ctx;
+    const b = [];
+    if (s.removed) b.push('<span class="badge removed">Removed in 2026</span>');
+    if (s.band === "K8") b.push('<span class="badge">' + esc(gradeLabel(s.grade)) + "</span>");
+    else s.courses.forEach((c) => b.push('<span class="badge course" title="' + esc(courseName[c]) + '">' + esc(courseName[c]) + "</span>"));
+    if (s.domain) b.push('<span class="badge">' + esc(s.domain) + "</span>");
+    if (s.cat) b.push('<span class="badge" title="Previous (2011) domain">' + esc(catLabel(s)) + "</span>");
+    if (s.band === "K8" && s.priority) b.push('<span class="badge priority">Priority</span>');
+    if (s.band === "HS" && s.priorityIn.length) {
+      const label = course ? (s.priorityIn.includes(course) ? "Priority" : "") :
+        (s.priorityIn.length === s.courses.length ? "Priority" : "Priority in " + coursesLabel(s.priorityIn));
+      if (label) b.push('<span class="badge priority">' + esc(label) + "</span>");
+    }
+    if (s.isNew) b.push('<span class="badge new">New in 2026</span>');
+
+    const vs = versionsFor(s, course);
+    let body;
+    if (vs.length === 1) {
+      body = textHTML(vs[0].text, terms);
+      if (course && s.versions.length > 1) body += '<p class="old-match">Wording differs in other courses.</p>';
+    } else {
+      body = vs.map((v) => {
+        const vi = s.versions.indexOf(v);
+        return '<div class="version"><div class="version-label">' + esc(coursesLabel(v.courses)) + "</div>" +
+          textHTML(v.text, terms) +
+          '<div class="actions"><button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + vi + '">Copy this wording</button></div></div>';
+      }).join("");
+    }
+
+    const old = s.old && !s.removed
+      ? '<details class="old"' + (st.old || onlyOld ? " open" : "") + "><summary>2011 wording (" + esc(s.old.code) + ")</summary>" +
+        textHTML(s.old.text, terms) +
+        '<div class="actions"><button type="button" class="btn btn-small btn-quiet" data-act="copyOld" data-i="' + idx + '">Copy 2011 wording</button></div></details>'
+      : "";
+
+    const formerly = s.old && !s.removed ? '<span class="formerly">formerly <code>' + esc(s.old.code) + "</code></span>" : "";
+    const removedNote = s.removed ? '<p class="old-match">This Common Core standard is not in the 2026 standards.</p>' : "";
+    const matchNote = onlyOld ? '<p class="old-match">Matched in the 2011 wording.</p>' : "";
+
+    const acts = [];
+    if (vs.length === 1) acts.push('<button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + s.versions.indexOf(vs[0]) + '">Copy code + text</button>');
+    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="copyCode" data-i="' + idx + '">Copy code</button>');
+    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="project" data-i="' + idx + '">Project</button>');
+    if (s.oer) acts.push('<a class="btn btn-small btn-quiet" href="' + esc(s.oer) + '" target="_blank" rel="noopener">OER resources ↗</a>');
+
+    return '<article class="card' + (s.removed ? " removed" : "") + '">' +
+      '<div class="card-head"><span class="code">' + esc(s.code) + "</span>" + formerly + "</div>" +
+      '<div class="badges">' + b.join("") + "</div>" + removedNote + matchNote + body +
+      translationHTML(s, st) + old + '<div class="actions">' + acts.join("") + "</div></article>";
+  }
+
+  let lastCtx = null;
+  function render() {
+    if (!DATA) return;
+    const st = readState();
+    if (st.lang && !TR) loadTranslations();
+    const { list, pq, course } = filterAndRank(st);
+    current = list;
+    const terms = pq.kind === "words" ? pq.terms.filter((t) => t.length > 1) : [];
+    lastCtx = { st, course, terms };
+
+    const parts = [];
+    if (st.level) parts.push(els.level.options[els.level.selectedIndex].text);
+    if (st.domain) parts.push(st.domain);
+    if (st.cat) parts.push(els.cat.options[els.cat.selectedIndex].text);
+    if (st.pri) parts.push("priority");
+    if (st.nw) parts.push("new in 2026");
+    const anyFilter = st.q || parts.length;
+    const active = parts.length + (st.old ? 1 : 0) + (st.lang ? 1 : 0);
+    $("filtersToggle").textContent = "Filters" + (active ? " (" + active + ")" : "");
+    els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
+      (parts.length ? " · " + parts.join(" · ") : "")) +
+      (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "");
+
+    if (!list.length) {
+      els.results.innerHTML = '<div class="card"><p>No standards match.</p><p class="old-match">Try fewer words, a shorter code (like <code>7.RP</code>), or clear the filters.</p></div>';
+    } else {
+      // Render in chunks so large lists stay responsive.
+      const first = 60;
+      els.results.innerHTML = list.slice(0, first).map((it, i) => cardHTML(it, i, lastCtx)).join("");
+      if (list.length > first) {
+        const token = (render._token = {});
+        requestAnimationFrame(() => {
+          if (render._token !== token) return;
+          els.results.insertAdjacentHTML("beforeend", list.slice(first).map((it, i) => cardHTML(it, i + first, lastCtx)).join(""));
+        });
+      }
+    }
+    writeHash(st);
+  }
+
+  // ---------- Filters ----------
+  function opt(value, label) { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }
+  function group(label, items) { const g = document.createElement("optgroup"); g.label = label; items.forEach((i) => g.appendChild(i)); return g; }
+
+  function buildFilters() {
+    const m = DATA.meta;
+    els.level.append(opt("", "All grades & courses"),
+      group("K–8", m.grades.map((g) => opt(g, gradeLabel(g)))),
+      group("High school", [opt("HS", "All high school")].concat(m.courses.map((c) => opt("c:" + c.id, c.name)))));
+    els.domain.append(opt("", "All domains"), ...m.domains.map((d) => opt(d, d)));
+    els.lang.append(opt("", "None"), ...m.langs.map((l) => opt(l.id, l.name)));
+    fillCats();
+  }
+
+  // Previous-domain choices depend on the grade/course filter.
+  function fillCats() {
+    const keep = els.cat.value;
+    const lv = els.level.value;
+    const inUse = (band, pred) => new Set(DATA.standards.filter((s) => s.band === band && !s.removed && pred(s)).map((s) => s.cat));
+    els.cat.textContent = "";
+    els.cat.append(opt("", "All previous domains"));
+    const k8 = !lv || (lv !== "HS" && !lv.startsWith("c:"));
+    const hs = !lv || lv === "HS" || lv.startsWith("c:");
+    if (k8) {
+      const used = inUse("K8", (s) => !lv || s.grade === lv);
+      els.cat.append(group("K–8", DATA.meta.catsK8.filter((c) => used.has(c.id)).map((c) => opt("K8:" + c.id, c.id + " – " + c.name))));
+    }
+    if (hs) {
+      const course = lv.startsWith("c:") ? lv.slice(2) : null;
+      const used = inUse("HS", (s) => !course || s.courses.includes(course));
+      els.cat.append(group("High school", DATA.meta.catsHS.filter((c) => used.has(c.id)).map((c) => opt("HS:" + c.id, c.label + " – " + c.name))));
+    }
+    els.cat.value = [...els.cat.options].some((o) => o.value === keep) ? keep : "";
+  }
+
+  // ---------- URL state ----------
+  function writeHash(st) {
+    if (view() !== "standards") return;
+    const p = new URLSearchParams();
+    if (st.q) p.set("q", st.q);
+    if (st.level) p.set("level", st.level);
+    if (st.domain) p.set("domain", st.domain);
+    if (st.cat) p.set("cat", st.cat);
+    if (st.lang) p.set("lang", st.lang);
+    if (st.pri) p.set("priority", "1");
+    if (st.nw) p.set("new", "1");
+    if (st.old) p.set("old", "1");
+    const h = "#/" + (p.toString() ? "?" + p.toString() : "");
+    if (location.hash !== h) history.replaceState(null, "", h);
+  }
+
+  function readHash() {
+    const h = location.hash.replace(/^#\/?/, "");
+    const i = h.indexOf("?");
+    const p = new URLSearchParams(i >= 0 ? h.slice(i + 1) : "");
+    const setSel = (el, v) => { if ([...el.options].some((o) => o.value === v)) el.value = v; else el.value = ""; };
+    els.q.value = p.get("q") || "";
+    setSel(els.level, p.get("level") || "");
+    fillCats();
+    setSel(els.domain, p.get("domain") || "");
+    setSel(els.cat, p.get("cat") || "");
+    setSel(els.lang, p.get("lang") || (localStorage.getItem("lang") || ""));
+    els.onlyPriority.checked = p.get("priority") === "1";
+    els.onlyNew.checked = p.get("new") === "1";
+    els.showOld.checked = p.get("old") === "1";
+  }
+
+  function view() {
+    const h = location.hash.replace(/^#\/?/, "").split("?")[0];
+    return ["practices", "glossary", "about"].includes(h) ? h : "standards";
+  }
+
+  function showView() {
+    const v = view();
+    for (const name of ["standards", "practices", "glossary", "about"]) $("view-" + name).hidden = name !== v;
+    document.querySelectorAll(".tabs a").forEach((a) => {
+      if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
+
+  // ---------- Translations ----------
+  function loadTranslations() {
+    if (TR || trLoading) return trLoading;
+    trLoading = fetch("data/translations.json").then((r) => r.json()).then((d) => { TR = d; render(); })
+      .catch(() => { trLoading = null; toast("Couldn’t load translations"); });
+    return trLoading;
+  }
+
+  // ---------- Other views ----------
+  function renderPractices() {
+    $("practices").innerHTML = DATA.smps.map((p) =>
+      '<article class="smp"><h2>SMP ' + p.num + ". " + esc(p.title) + "</h2>" +
+      p.text.split(/\n+/).map((para) => "<p>" + esc(para) + "</p>").join("") + "</article>").join("");
+  }
+
+  function renderGlossary() {
+    const q = fold($("gq").value.trim());
+    const items = DATA.glossary.filter((g) => !q || fold(g.term + " " + g.def).includes(q));
+    $("glossary").innerHTML = items.length
+      ? items.map((g) => "<div><dt>" + esc(g.term) + "</dt><dd>" + esc(g.def) + "</dd></div>").join("")
+      : "<p>No terms match.</p>";
+  }
+
+  // ---------- Projector ----------
+  let projIndex = 0;
+  function project(i) {
+    if (!current.length) return;
+    projIndex = (i + current.length) % current.length;
+    const { s } = current[projIndex];
+    const course = lastCtx.course;
+    const vs = versionsFor(s, course);
+    const meta = s.band === "K8" ? gradeLabel(s.grade) : (course ? courseName[course] : "High school");
+    const body = vs.length === 1 ? textHTML(vs[0].text, [])
+      : vs.map((v) => '<div class="version-label">' + esc(coursesLabel(v.courses)) + "</div>" + textHTML(v.text, [])).join("");
+    const pb = $("projBody");
+    pb.innerHTML = '<div class="proj-fit"><div class="proj-code">' + esc(s.code) + '</div><div class="proj-meta">' +
+      esc(meta + (s.domain ? " · " + s.domain : "")) + "</div>" + body + "</div>";
+    $("projPos").textContent = (projIndex + 1) + " of " + current.length;
+    const dlg = $("projector");
+    if (!dlg.open) dlg.showModal();
+    fitText(pb, pb.firstChild);
+  }
+
+  // Largest font size that fits the screen.
+  function fitText(box, inner) {
+    let lo = 12, hi = 120;
+    const fits = (size) => { inner.style.fontSize = size + "px"; return inner.scrollHeight <= box.clientHeight - 8 && inner.scrollWidth <= box.clientWidth; };
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+    inner.style.fontSize = lo + "px";
+  }
+
+  // ---------- Events ----------
+  function bind() {
+    let t;
+    els.q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(render, 120); });
+    els.q.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(t); render(); els.q.blur(); } });
+    els.level.addEventListener("change", () => { fillCats(); render(); });
+    [els.domain, els.cat, els.onlyPriority, els.onlyNew, els.showOld].forEach((el) => el.addEventListener("change", render));
+    els.lang.addEventListener("change", () => { try { localStorage.setItem("lang", els.lang.value); } catch (e) {} render(); });
+    $("clearAll").addEventListener("click", clearAll);
+    $("filtersToggle").addEventListener("click", () => {
+      const open = $("filters").classList.toggle("open");
+      $("filtersToggle").setAttribute("aria-expanded", String(open));
+    });
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === "clear") return clearAll();
+      const item = current[+btn.dataset.i];
+      if (!item) return;
+      const s = item.s;
+      if (act === "copy") {
+        const v = s.versions[+btn.dataset.v];
+        const label = s.versions.length > 1 ? coursesLabel(v.courses) : "";
+        copyText(plainText(s.code, v.text, label));
+      } else if (act === "copyCode") copyText(s.code);
+      else if (act === "copyOld") copyText(plainText(s.old.code, s.old.text, ""));
+      else if (act === "project") project(+btn.dataset.i);
+    });
+
+    $("projPrev").addEventListener("click", () => project(projIndex - 1));
+    $("projNext").addEventListener("click", () => project(projIndex + 1));
+    $("projClose").addEventListener("click", () => $("projector").close());
+    $("projector").addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); project(projIndex + 1); }
+      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); project(projIndex - 1); }
+    });
+    window.addEventListener("resize", () => { const pb = $("projBody"); if ($("projector").open && pb.firstChild) fitText(pb, pb.firstChild); });
+
+    // "/" focuses search (when not typing elsewhere)
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$("projector").open) {
+        e.preventDefault(); location.hash = location.hash.startsWith("#/?") ? location.hash : "#/"; els.q.focus();
+      }
+    });
+
+    $("gq").addEventListener("input", renderGlossary);
+    window.addEventListener("hashchange", () => {
+      showView();
+      if (view() === "standards") { readHash(); render(); }
+      window.scrollTo(0, 0);
+    });
+
+    // Text size and theme
+    const sizes = [0.9, 1, 1.15, 1.3, 1.5, 1.75];
+    const getSize = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-scale")) || 1;
+    const setSize = (dir) => {
+      const cur = getSize();
+      let i = sizes.findIndex((z) => Math.abs(z - cur) < 0.01);
+      if (i < 0) i = 1;
+      const z = sizes[Math.max(0, Math.min(sizes.length - 1, i + dir))];
+      document.documentElement.style.setProperty("--text-scale", z);
+      try { localStorage.setItem("textSize", z); } catch (e) {}
+      toast("Text size " + Math.round(z * 100) + "%");
+    };
+    $("textSmaller").addEventListener("click", () => setSize(-1));
+    $("textLarger").addEventListener("click", () => setSize(1));
+    $("themeToggle").addEventListener("click", () => {
+      const dark = document.documentElement.dataset.theme
+        ? document.documentElement.dataset.theme === "dark"
+        : matchMedia("(prefers-color-scheme: dark)").matches;
+      const next = dark ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    });
+  }
+
+  function clearAll() {
+    els.q.value = ""; els.level.value = ""; els.domain.value = ""; els.cat.value = "";
+    els.onlyPriority.checked = els.onlyNew.checked = els.showOld.checked = false;
+    fillCats(); render(); els.q.focus();
+  }
+
+  // ---------- Install (PWA) ----------
+  function setupInstall() {
+    const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    let deferred = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault(); deferred = e; $("installBtn").hidden = false;
+    });
+    $("installBtn").addEventListener("click", async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice;
+      deferred = null; $("installBtn").hidden = true;
+    });
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let dismissed = false;
+    try { dismissed = localStorage.getItem("iosTipDismissed") === "1"; } catch (e) {}
+    if (ios && !standalone && !dismissed) $("iosInstall").hidden = false;
+    $("iosInstallClose").addEventListener("click", () => {
+      $("iosInstall").hidden = true;
+      try { localStorage.setItem("iosTipDismissed", "1"); } catch (e) {}
+    });
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  }
+
+  // ---------- Start ----------
+  async function init() {
+    bind();
+    setupInstall();
+    showView();
+    try {
+      DATA = await fetch("data/standards.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    } catch (e) {
+      els.loading.textContent = "Couldn’t load the standards. Check your connection and reload.";
+      return;
+    }
+    els.loading.remove();
+    prepare();
+    buildFilters();
+    readHash();
+    renderPractices();
+    renderGlossary();
+    $("sourceVersion").textContent = "(" + DATA.meta.version + ")";
+    $("licenseText").textContent = DATA.meta.license;
+    render();
+  }
+
+  init();
+})();

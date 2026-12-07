@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+# Claude Code plugin data, not part of the site
+.claude-flow/
+.swarm/
+.claude/
