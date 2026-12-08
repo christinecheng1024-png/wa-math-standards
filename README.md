@@ -22,7 +22,7 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
   - an optional translation (Chinese, Japanese, Korean, Russian, Spanish, Vietnamese)
   - a link to resources on the Washington OER Hub
 - Course-specific wording: when a high school standard is worded differently in different courses, each version is shown with its courses. Selecting a course shows only that course's wording.
-- Copy buttons for code + text, the code alone, or the 2011 wording.
+- Copy buttons for standard + text, the standard number alone, or the 2011 wording.
 - **Project** button: shows one standard full-screen at the largest size that fits. Use ← → to step through the results.
 - Larger and smaller text buttons (A⁻ / A⁺), light and dark mode, and a print-friendly layout.
 - Standards for Mathematical Practice and glossary pages.

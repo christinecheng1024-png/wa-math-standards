@@ -287,8 +287,8 @@
     const matchNote = onlyOld ? '<p class="old-match">Matched in the 2011 wording.</p>' : "";
 
     const acts = [];
-    if (vs.length === 1) acts.push('<button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + s.versions.indexOf(vs[0]) + '">Copy code + text</button>');
-    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="copyCode" data-i="' + idx + '">Copy code</button>');
+    if (vs.length === 1) acts.push('<button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + s.versions.indexOf(vs[0]) + '">Copy standard + text</button>');
+    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="copyCode" data-i="' + idx + '">Copy standard number</button>');
     acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="project" data-i="' + idx + '">Project</button>');
     if (s.oer) acts.push('<a class="btn btn-small btn-quiet" href="' + esc(s.oer) + '" target="_blank" rel="noopener">OER resources ↗</a>');
 
