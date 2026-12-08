@@ -5,13 +5,15 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     q: $("q"), level: $("level"), domain: $("domain"), cat: $("cat"), lang: $("lang"),
-    onlyPriority: $("onlyPriority"), onlyNew: $("onlyNew"), showOld: $("showOld"),
+    onlyPriority: $("onlyPriority"), onlyNew: $("onlyNew"), showOld: $("showOld"), showCoh: $("showCoh"),
     results: $("results"), summary: $("summary"), loading: $("loading"),
   };
 
   let DATA = null;          // standards.json
   let TR = null;            // translations.json (loaded on demand)
   let trLoading = null;
+  let COH = null;           // coherence.json (Coherence Map connections)
+  const byCode = {};        // WA code -> record
   let current = [];         // records currently listed (for projector navigation)
   const courseName = {};
   const catInfo = { K8: {}, HS: {} };
@@ -91,6 +93,7 @@
     DATA.meta.catsHS.forEach((c) => { catInfo.HS[c.id] = c; });
 
     for (const s of DATA.standards) {
+      if (!s.removed) byCode[s.code] = s;
       // Code keys: lists of code segments that a typed code can match.
       const keys = [];
       const add = (code) => { if (code) keys.push(code.toLowerCase().split(/[\s.\-]+/).filter(Boolean)); };
@@ -180,6 +183,7 @@
     return {
       q: els.q.value, level: els.level.value, domain: els.domain.value, cat: els.cat.value,
       lang: els.lang.value, pri: els.onlyPriority.checked, nw: els.onlyNew.checked, old: els.showOld.checked,
+      coh: els.showCoh.checked,
     };
   }
 
@@ -245,6 +249,53 @@
       "</div>" + textHTML(t[st.lang], []) + "</div>";
   }
 
+  // ---------- Coherence Map ----------
+  function firstLine(s) {
+    const lines = s.versions[0].text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const t = lines.find((l) => !/^Plus standards are addressed/i.test(l)) || lines[0] || "";
+    return t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, "") + "…" : t;
+  }
+
+  function cohItem(r) {
+    if (r.code && byCode[r.code]) {
+      const s = byCode[r.code];
+      const where = s.band === "K8" ? gradeLabel(s.grade) : "High school";
+      return '<li><a class="coh-code" href="#/?q=' + encodeURIComponent(r.code) + '&coh=1">' + esc(r.code) + "</a>" +
+        '<span class="coh-old">' + esc(r.old) + " · " + esc(where) + "</span>" +
+        '<span class="coh-text">' + esc(firstLine(s)) + "</span></li>";
+    }
+    return '<li class="coh-dropped"><a class="coh-code" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.old) + " ↗</a>" +
+      '<span class="badge removed">Not in WA 2026</span>' +
+      '<span class="coh-text">' + esc(r.text.length > 140 ? r.text.slice(0, 137).replace(/\s+\S*$/, "") + "…" : r.text) + "</span></li>";
+  }
+
+  function coherenceHTML(s, st) {
+    if (!COH || s.removed) return "";
+    const c = COH.standards[s.code];
+    if (!c) {
+      const why = s.isNew ? "New in 2026, so it isn’t on the Coherence Map." : "This standard isn’t on the Coherence Map.";
+      return '<p class="coh-none">' + why + "</p>";
+    }
+    const list = (items, empty) => items.length
+      ? '<ul class="coh-list">' + items.map(cohItem).join("") + "</ul>"
+      : '<p class="coh-empty">' + empty + "</p>";
+    const count = (n, one, many) => n + " " + (n === 1 ? one : many);
+    const label = "Where it comes from (" + c.from.length + ") and where it’s going (" + c.to.length + ")";
+    const notes = c.notes
+      ? '<div class="coh-notes"><h3>Progression notes</h3>' + c.notes +
+        (c.fig ? '<p class="coh-fig">This note has a figure. <a href="' + esc(c.url) + '" target="_blank" rel="noopener">See it on the Coherence Map ↗</a></p>' : "") + "</div>"
+      : "";
+    return '<details class="coh"' + (st.coh ? " open" : "") + "><summary>" + esc(label) + "</summary>" +
+      '<div class="coh-grid">' +
+      '<section><h3>← Comes from <span>' + esc(count(c.from.length, "standard", "standards")) + "</span></h3>" +
+      list(c.from, "Nothing earlier on the Coherence Map. This is a starting point.") + "</section>" +
+      '<section><h3>Leads to → <span>' + esc(count(c.to.length, "standard", "standards")) + "</span></h3>" +
+      list(c.to, "Nothing later on the Coherence Map.") + "</section>" +
+      "</div>" + notes +
+      '<p class="coh-src">Connections and notes from the <a href="' + esc(c.url) + '" target="_blank" rel="noopener">Coherence Map ↗</a> by Achieve the Core, matched to WA 2026 codes through each standard’s 2011 code.</p>' +
+      "</details>";
+  }
+
   function cardHTML(item, idx, ctx) {
     const { s, onlyOld } = item;
     const { st, course, terms } = ctx;
@@ -295,7 +346,7 @@
     return '<article class="card' + (s.removed ? " removed" : "") + '">' +
       '<div class="card-head"><span class="code">' + esc(s.code) + "</span>" + formerly + "</div>" +
       '<div class="badges">' + b.join("") + "</div>" + removedNote + matchNote + body +
-      translationHTML(s, st) + old + '<div class="actions">' + acts.join("") + "</div></article>";
+      translationHTML(s, st) + old + coherenceHTML(s, st) + '<div class="actions">' + acts.join("") + "</div></article>";
   }
 
   let lastCtx = null;
@@ -315,7 +366,7 @@
     if (st.pri) parts.push("priority");
     if (st.nw) parts.push("new in 2026");
     const anyFilter = st.q || parts.length;
-    const active = parts.length + (st.old ? 1 : 0) + (st.lang ? 1 : 0);
+    const active = parts.length + (st.old ? 1 : 0) + (st.coh ? 1 : 0) + (st.lang ? 1 : 0);
     $("filtersToggle").textContent = "Filters" + (active ? " (" + active + ")" : "");
     els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
       (parts.length ? " · " + parts.join(" · ") : "")) +
@@ -385,6 +436,7 @@
     if (st.pri) p.set("priority", "1");
     if (st.nw) p.set("new", "1");
     if (st.old) p.set("old", "1");
+    if (st.coh) p.set("coh", "1");
     const h = "#/" + (p.toString() ? "?" + p.toString() : "");
     if (location.hash !== h) history.replaceState(null, "", h);
   }
@@ -403,6 +455,7 @@
     els.onlyPriority.checked = p.get("priority") === "1";
     els.onlyNew.checked = p.get("new") === "1";
     els.showOld.checked = p.get("old") === "1";
+    els.showCoh.checked = p.get("coh") === "1";
   }
 
   function view() {
@@ -475,7 +528,7 @@
     els.q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(render, 120); });
     els.q.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(t); render(); els.q.blur(); } });
     els.level.addEventListener("change", () => { fillCats(); render(); });
-    [els.domain, els.cat, els.onlyPriority, els.onlyNew, els.showOld].forEach((el) => el.addEventListener("change", render));
+    [els.domain, els.cat, els.onlyPriority, els.onlyNew, els.showOld, els.showCoh].forEach((el) => el.addEventListener("change", render));
     els.lang.addEventListener("change", () => { try { localStorage.setItem("lang", els.lang.value); } catch (e) {} render(); });
     $("clearAll").addEventListener("click", clearAll);
     $("filtersToggle").addEventListener("click", () => {
@@ -549,7 +602,7 @@
 
   function clearAll() {
     els.q.value = ""; els.level.value = ""; els.domain.value = ""; els.cat.value = "";
-    els.onlyPriority.checked = els.onlyNew.checked = els.showOld.checked = false;
+    els.onlyPriority.checked = els.onlyNew.checked = els.showOld.checked = els.showCoh.checked = false;
     fillCats(); render(); els.q.focus();
   }
 
@@ -599,6 +652,7 @@
     $("sourceVersion").textContent = "(" + DATA.meta.version + ")";
     $("licenseText").textContent = DATA.meta.license;
     render();
+    fetch("data/coherence.json").then((r) => r.json()).then((d) => { COH = d; render(); }).catch(() => {});
   }
 
   init();

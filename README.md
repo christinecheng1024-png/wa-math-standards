@@ -21,6 +21,7 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
   - 2011 wording
   - an optional translation (Chinese, Japanese, Korean, Russian, Spanish, Vietnamese)
   - a link to resources on the Washington OER Hub
+  - **where it comes from and where it's going:** the standards it builds on and leads to, plus progression notes, from Achieve the Core's [Coherence Map](https://achievethecore.org/coherence-map/). Click a connected standard to open it.
 - Course-specific wording: when a high school standard is worded differently in different courses, each version is shown with its courses. Selecting a course shows only that course's wording.
 - Copy buttons for standard + text, the standard number alone, or the 2011 wording.
 - **Project** button: shows one standard full-screen at the largest size that fits. Use ← → to step through the results.
@@ -36,6 +37,8 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
 | `data/standards.json`, `data/translations.json` | Standards data, generated from OSPI's spreadsheet |
 | `source/math26-final-adoption-spreadsheet.xlsx` | OSPI's spreadsheet (November 2026, v4.0) |
 | `scripts/build_data.py` | Rebuilds `data/` from the spreadsheet |
+| `data/coherence.json` | Connections and progression notes, generated from the Coherence Map |
+| `scripts/build_coherence.py` | Rebuilds `data/coherence.json` from the Coherence Map |
 | `scripts/make_icons.py` | Redraws the app icons |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Install and offline support |
 
@@ -47,6 +50,11 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
    python3 scripts/build_data.py
    ```
    The script prints counts and lists anything that looks wrong.
+   Then rebuild the Coherence Map connections, which are matched to the new codes:
+   ```
+   python3 scripts/build_coherence.py
+   ```
+   This downloads the Coherence Map's data, matches each WA standard to it through its 2011 code, and prints what it couldn't match.
 3. In `sw.js`, change `const VERSION = "v1"` to `"v2"` (then `"v3"`, and so on). Installed copies only notice an update when this value changes.
 4. Commit and push. GitHub Pages republishes in about a minute.
 
@@ -67,4 +75,4 @@ Then open http://localhost:8000. Opening `index.html` directly as a file won't w
 
 ## Credits and license
 
-This resource was adapted from original materials provided by the Office of Superintendent of Public Instruction. Original materials may be accessed at [Mathematics K–12 Learning Standards](https://ospi.k12.wa.us/student-success/resources-subject-area/mathematics/mathematics-k-12-learning-standards). OSPI's work is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2011 wording is from the Common Core State Standards for Mathematics, © 2010 National Governors Association Center for Best Practices and Council of Chief State School Officers. This is not an official OSPI site.
+This resource was adapted from original materials provided by the Office of Superintendent of Public Instruction. Original materials may be accessed at [Mathematics K–12 Learning Standards](https://ospi.k12.wa.us/student-success/resources-subject-area/mathematics/mathematics-k-12-learning-standards). OSPI's work is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2011 wording is from the Common Core State Standards for Mathematics, © 2010 National Governors Association Center for Best Practices and Council of Chief State School Officers. Standard connections and progression notes are from the [Coherence Map](https://achievethecore.org/coherence-map/) by Achieve the Core (Student Achievement Partners); the notes draw on the Progressions for the Common Core State Standards. This is not an official OSPI site.

@@ -4,3 +4,4 @@ __pycache__/
 .claude-flow/
 .swarm/
 .claude/
+source/coherence-map-data.js
