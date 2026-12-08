@@ -1,12 +1,12 @@
 /* WA Math Standards Search */
 :root {
   --text-scale: 1;
-  --bg: #f6f7f9;
+  --bg: #eef4fb;
   --surface: #ffffff;
-  --surface-2: #eef1f6;
+  --surface-2: #e6eef9;
   --text: #14171f;
   --muted: #545b6b;
-  --border: #d5dae3;
+  --border: #d2dded;
   --accent: #1d4ed8;
   --accent-text: #ffffff;
   --accent-soft: #e3ebfd;
@@ -24,12 +24,12 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #0f1218;
-  --surface: #181c25;
-  --surface-2: #222836;
+  --bg: #0b1426;
+  --surface: #132036;
+  --surface-2: #1b2b47;
   --text: #eef1f6;
   --muted: #a7afbf;
-  --border: #323a4b;
+  --border: #2b3d5e;
   --accent: #7aa2ff;
   --accent-text: #0b1020;
   --accent-soft: #1f2b4d;
@@ -45,12 +45,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1218;
-    --surface: #181c25;
-    --surface-2: #222836;
+    --bg: #0b1426;
+    --surface: #132036;
+    --surface-2: #1b2b47;
     --text: #eef1f6;
     --muted: #a7afbf;
-    --border: #323a4b;
+    --border: #2b3d5e;
     --accent: #7aa2ff;
     --accent-text: #0b1020;
     --accent-soft: #1f2b4d;
