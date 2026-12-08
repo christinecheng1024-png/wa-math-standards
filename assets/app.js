@@ -13,8 +13,10 @@
   let TR = null;            // translations.json (loaded on demand)
   let trLoading = null;
   let COH = null;           // coherence.json (Coherence Map connections)
+  let SBA = null;           // sba.json (Smarter Balanced claims and targets)
+  const sbaOpen = new Set(); // codes whose SBA panel is open
   const byCode = {};        // WA code -> record
-  let current = [];         // records currently listed (for projector navigation)
+  let current = [];         // records currently listed
   const courseName = {};
   const catInfo = { K8: {}, HS: {} };
 
@@ -296,6 +298,53 @@
       "</details>";
   }
 
+  // ---------- Smarter Balanced (SBA) ----------
+  const claimList = (cs) => cs.length === 1 ? "Claim " + cs[0] : "Claims " + cs.slice(0, -1).join(", ") + (cs.length > 2 ? "," : "") + " and " + cs[cs.length - 1];
+
+  function sbaButton(s, idx) {
+    const a = SBA && SBA.standards[s.code];
+    if (!a) return "";
+    const open = sbaOpen.has(s.code);
+    const label = a.eligible ? "SBA: eligible in Claims 2–4"
+      : "SBA: " + claimList(a.claims) + (a.target ? " · Target " + a.target : "") + (a.parts ? " · partly" : "");
+    return '<button type="button" class="btn btn-small btn-sba" data-act="sba" data-i="' + idx + '" aria-expanded="' + open + '" aria-controls="sba-' + idx + '">' + esc(label) + "</button>";
+  }
+
+  function sbaHTML(s, idx) {
+    const a = SBA && SBA.standards[s.code];
+    if (!a) return "";
+    const g = SBA.grades[a.grade];
+    const names = SBA.meta.claims;
+    const testName = a.grade === "10" ? "High school SBA (grade 10)" : "Grade " + a.grade + " SBA";
+    const t = a.target && g.targets[a.target];
+    const rows = a.claims.map((c) => {
+      let r = "<li><strong>Claim " + c + "</strong> · " + esc(names[c]);
+      if (c === 1 && t) {
+        r += '<div class="sba-target">Target ' + esc(a.target) + ": " + esc(t.title) +
+          '<span class="sba-tags">' + (t.dok ? "<span>DOK " + esc(t.dok) + "</span>" : "") +
+          "<span>" + (t.supporting ? "Supporting cluster" : "Priority cluster") + "</span></span></div>";
+      }
+      return r + "</li>";
+    }).join("");
+    let parts = "";
+    if (a.parts) {
+      const text = {};
+      (s.old.text || "").split("\n").forEach((l) => { const m = l.match(/^\s*([a-f])\.\s*(.*)$/); if (m) text[m[1]] = m[2]; });
+      parts = '<div class="sba-parts"><p><strong>Only part of this standard is assessed.</strong> The parts of the 2011 standard (' + esc(a.old) + "):</p><ul>" +
+        a.parts.map((p) => "<li" + (p.claims.length ? "" : ' class="sba-no"') + "><span class=\"sba-part-status\">" +
+          esc(p.claims.length ? claimList(p.claims) + (p.target ? " (Target " + p.target + ")" : "") : "Not assessed") + "</span> " +
+          "<strong>" + esc(p.part) + ".</strong> " + esc(text[p.part] || "") + "</li>").join("") +
+        "</ul></div>";
+    }
+    const eligible = a.eligible ? '<p class="sba-note">Not a focus of any claim, but eligible to appear in Claims 2–4.</p>' : "";
+    return '<div class="sba" id="sba-' + idx + '"' + (sbaOpen.has(s.code) ? "" : " hidden") + ">" +
+      "<h3>Smarter Balanced · " + esc(testName) + "</h3>" +
+      '<ul class="sba-claims">' + rows + "</ul>" + eligible + parts +
+      '<p class="sba-src">From OSPI’s <a href="' + esc(g.source) + '" target="_blank" rel="noopener">claim distribution ↗</a>, which follows the Smarter Balanced item specifications. ' +
+      "The SBA is written to the 2011 standards, so this is matched through " + esc(a.old) + ". " +
+      'Item specs and sample items: <a href="' + esc(SBA.meta.explorerUrl) + '" target="_blank" rel="noopener">Smarter Content Explorer ↗</a></p></div>';
+  }
+
   function cardHTML(item, idx, ctx) {
     const { s, onlyOld } = item;
     const { st, course, terms } = ctx;
@@ -339,14 +388,13 @@
 
     const acts = [];
     if (vs.length === 1) acts.push('<button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + s.versions.indexOf(vs[0]) + '">Copy standard + text</button>');
-    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="copyCode" data-i="' + idx + '">Copy standard number</button>');
-    acts.push('<button type="button" class="btn btn-small btn-quiet" data-act="project" data-i="' + idx + '">Project</button>');
-    if (s.oer) acts.push('<a class="btn btn-small btn-quiet" href="' + esc(s.oer) + '" target="_blank" rel="noopener">OER resources ↗</a>');
+    if (!s.removed) acts.push(sbaButton(s, idx));
 
     return '<article class="card' + (s.removed ? " removed" : "") + '">' +
       '<div class="card-head"><span class="code">' + esc(s.code) + "</span>" + formerly + "</div>" +
       '<div class="badges">' + b.join("") + "</div>" + removedNote + matchNote + body +
-      translationHTML(s, st) + old + coherenceHTML(s, st) + '<div class="actions">' + acts.join("") + "</div></article>";
+      translationHTML(s, st) + old + coherenceHTML(s, st) + '<div class="actions">' + acts.join("") + "</div>" +
+      (s.removed ? "" : sbaHTML(s, idx)) + "</article>";
   }
 
   let lastCtx = null;
@@ -494,34 +542,6 @@
       : "<p>No terms match.</p>";
   }
 
-  // ---------- Projector ----------
-  let projIndex = 0;
-  function project(i) {
-    if (!current.length) return;
-    projIndex = (i + current.length) % current.length;
-    const { s } = current[projIndex];
-    const course = lastCtx.course;
-    const vs = versionsFor(s, course);
-    const meta = s.band === "K8" ? gradeLabel(s.grade) : (course ? courseName[course] : "High school");
-    const body = vs.length === 1 ? textHTML(vs[0].text, [])
-      : vs.map((v) => '<div class="version-label">' + esc(coursesLabel(v.courses)) + "</div>" + textHTML(v.text, [])).join("");
-    const pb = $("projBody");
-    pb.innerHTML = '<div class="proj-fit"><div class="proj-code">' + esc(s.code) + '</div><div class="proj-meta">' +
-      esc(meta + (s.domain ? " · " + s.domain : "")) + "</div>" + body + "</div>";
-    $("projPos").textContent = (projIndex + 1) + " of " + current.length;
-    const dlg = $("projector");
-    if (!dlg.open) dlg.showModal();
-    fitText(pb, pb.firstChild);
-  }
-
-  // Largest font size that fits the screen.
-  function fitText(box, inner) {
-    let lo = 12, hi = 120;
-    const fits = (size) => { inner.style.fontSize = size + "px"; return inner.scrollHeight <= box.clientHeight - 8 && inner.scrollWidth <= box.clientWidth; };
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
-    inner.style.fontSize = lo + "px";
-  }
-
   // ---------- Events ----------
   function bind() {
     let t;
@@ -548,23 +568,19 @@
         const v = s.versions[+btn.dataset.v];
         const label = s.versions.length > 1 ? coursesLabel(v.courses) : "";
         copyText(plainText(s.code, v.text, label));
-      } else if (act === "copyCode") copyText(s.code);
-      else if (act === "copyOld") copyText(plainText(s.old.code, s.old.text, ""));
-      else if (act === "project") project(+btn.dataset.i);
+      } else if (act === "copyOld") copyText(plainText(s.old.code, s.old.text, ""));
+      else if (act === "sba") {
+        const panel = $("sba-" + btn.dataset.i);
+        const open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute("aria-expanded", String(open));
+        if (open) sbaOpen.add(s.code); else sbaOpen.delete(s.code);
+      }
     });
-
-    $("projPrev").addEventListener("click", () => project(projIndex - 1));
-    $("projNext").addEventListener("click", () => project(projIndex + 1));
-    $("projClose").addEventListener("click", () => $("projector").close());
-    $("projector").addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); project(projIndex + 1); }
-      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); project(projIndex - 1); }
-    });
-    window.addEventListener("resize", () => { const pb = $("projBody"); if ($("projector").open && pb.firstChild) fitText(pb, pb.firstChild); });
 
     // "/" focuses search (when not typing elsewhere)
     document.addEventListener("keydown", (e) => {
-      if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$("projector").open) {
+      if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
         e.preventDefault(); location.hash = location.hash.startsWith("#/?") ? location.hash : "#/"; els.q.focus();
       }
     });
@@ -653,6 +669,7 @@
     $("licenseText").textContent = DATA.meta.license;
     render();
     fetch("data/coherence.json").then((r) => r.json()).then((d) => { COH = d; render(); }).catch(() => {});
+    fetch("data/sba.json").then((r) => r.json()).then((d) => { SBA = d; render(); }).catch(() => {});
   }
 
   init();

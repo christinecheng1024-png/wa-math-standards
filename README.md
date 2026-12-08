@@ -20,11 +20,10 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
   - full text, with sub-parts on their own lines
   - 2011 wording
   - an optional translation (Chinese, Japanese, Korean, Russian, Spanish, Vietnamese)
-  - a link to resources on the Washington OER Hub
+  - **Smarter Balanced (SBA):** for standards on the grade 3–8 and high school SBA, a button showing the claims that assess it. Click it for the Claim 1 target, its DOK range, whether it's a priority or supporting cluster, and, when only some parts of a standard are assessed, which parts.
   - **where it comes from and where it's going:** the standards it builds on and leads to, plus progression notes, from Achieve the Core's [Coherence Map](https://achievethecore.org/coherence-map/). Click a connected standard to open it.
 - Course-specific wording: when a high school standard is worded differently in different courses, each version is shown with its courses. Selecting a course shows only that course's wording.
-- Copy buttons for standard + text, the standard number alone, or the 2011 wording.
-- **Project** button: shows one standard full-screen at the largest size that fits. Use ← → to step through the results.
+- Copy buttons for standard + text or the 2011 wording.
 - Larger and smaller text buttons (A⁻ / A⁺), light and dark mode, and a print-friendly layout.
 - Standards for Mathematical Practice and glossary pages.
 - Installable on iPhone, iPad, Android, and Chromebook, and works offline.
@@ -39,6 +38,8 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
 | `scripts/build_data.py` | Rebuilds `data/` from the spreadsheet |
 | `data/coherence.json` | Connections and progression notes, generated from the Coherence Map |
 | `scripts/build_coherence.py` | Rebuilds `data/coherence.json` from the Coherence Map |
+| `data/sba.json` | Smarter Balanced claims and Claim 1 targets, generated from OSPI's claim distributions |
+| `scripts/build_sba.py` | Rebuilds `data/sba.json` (needs `pip3 install pypdf`) |
 | `scripts/make_icons.py` | Redraws the app icons |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Install and offline support |
 
@@ -55,6 +56,11 @@ It's a static site with no login, server, or build step. It runs on GitHub Pages
    python3 scripts/build_coherence.py
    ```
    This downloads the Coherence Map's data, matches each WA standard to it through its 2011 code, and prints what it couldn't match.
+   Then rebuild the Smarter Balanced claims (needs `pip3 install pypdf`):
+   ```
+   python3 scripts/build_sba.py
+   ```
+   This downloads OSPI's claim distribution PDFs and the Smarter Balanced content specifications into `source/sba/` and matches them through each standard's 2011 code.
 3. In `sw.js`, change `const VERSION = "v1"` to `"v2"` (then `"v3"`, and so on). Installed copies only notice an update when this value changes.
 4. Commit and push. GitHub Pages republishes in about a minute.
 
@@ -75,4 +81,4 @@ Then open http://localhost:8000. Opening `index.html` directly as a file won't w
 
 ## Credits and license
 
-This resource was adapted from original materials provided by the Office of Superintendent of Public Instruction. Original materials may be accessed at [Mathematics K–12 Learning Standards](https://ospi.k12.wa.us/student-success/resources-subject-area/mathematics/mathematics-k-12-learning-standards). OSPI's work is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2011 wording is from the Common Core State Standards for Mathematics, © 2010 National Governors Association Center for Best Practices and Council of Chief State School Officers. Standard connections and progression notes are from the [Coherence Map](https://achievethecore.org/coherence-map/) by Achieve the Core (Student Achievement Partners); the notes draw on the Progressions for the Common Core State Standards. This is not an official OSPI site.
+This resource was adapted from original materials provided by the Office of Superintendent of Public Instruction. Original materials may be accessed at [Mathematics K–12 Learning Standards](https://ospi.k12.wa.us/student-success/resources-subject-area/mathematics/mathematics-k-12-learning-standards). OSPI's work is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2011 wording is from the Common Core State Standards for Mathematics, © 2010 National Governors Association Center for Best Practices and Council of Chief State School Officers. Smarter Balanced claims and targets are from OSPI's Smarter Balanced Mathematics Claims Distribution documents (CC BY 4.0; Smarter Balanced content © The Regents of the University of California, used with permission) and the Smarter Balanced Mathematics Content Specifications. Standard connections and progression notes are from the [Coherence Map](https://achievethecore.org/coherence-map/) by Achieve the Core (Student Achievement Partners); the notes draw on the Progressions for the Common Core State Standards. This is not an official OSPI site.

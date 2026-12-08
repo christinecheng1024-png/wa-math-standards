@@ -286,6 +286,24 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 
 .actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .8rem; }
 
+/* ---------- Smarter Balanced (SBA) ---------- */
+.btn-sba { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.btn-sba[aria-expanded="true"] { background: var(--accent); color: #fff; }
+.sba { margin-top: .7rem; padding: .7rem .9rem; border-left: 4px solid var(--accent); background: var(--surface-2); border-radius: 8px; }
+.sba[hidden] { display: none; }
+.sba h3 { font-size: .95rem; margin: 0 0 .4rem; }
+.sba-claims { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.sba-target { margin: .15rem 0 0 .9rem; font-size: .95rem; }
+.sba-tags { display: inline-flex; flex-wrap: wrap; gap: .3rem; margin-left: .4rem; }
+.sba-tags span { font-size: .78rem; font-weight: 600; padding: .05rem .5rem; border-radius: 999px; background: var(--surface); color: var(--muted); }
+.sba-parts { margin-top: .6rem; }
+.sba-parts p { margin: 0 0 .3rem; }
+.sba-parts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .93rem; }
+.sba-part-status { display: inline-block; font-size: .78rem; font-weight: 700; padding: .05rem .5rem; border-radius: 999px; background: var(--priority-bg); color: var(--priority); margin-right: .25rem; }
+.sba-no { color: var(--muted); }
+.sba-no .sba-part-status { background: var(--removed-bg); color: var(--removed); }
+.sba-note, .sba-src { font-size: .85rem; color: var(--muted); font-style: italic; margin: .5rem 0 0; }
+
 /* ---------- Practices & glossary ---------- */
 .smp { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: .8rem; }
 .smp h2 { font-size: 1.15rem; margin: 0 0 .4rem; }
@@ -317,25 +335,6 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
   font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 60;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-
-/* ---------- Projector view ---------- */
-.projector {
-  width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0;
-  border: 0; background: var(--surface); color: var(--text);
-}
-.projector[open] { display: flex; flex-direction: column; }
-.projector::backdrop { background: rgba(0, 0, 0, .6); }
-.proj-bar {
-  display: flex; gap: .5rem; align-items: center; justify-content: flex-end;
-  padding: .6rem 1rem; border-bottom: 1px solid var(--border);
-}
-.proj-pos { margin-right: auto; color: var(--muted); font-weight: 600; }
-.proj-body { flex: 1; overflow: hidden; padding: 3vh 5vw; display: flex; flex-direction: column; }
-.proj-code { font-family: var(--mono); font-weight: 800; color: var(--accent); font-size: 1em; }
-.proj-meta { color: var(--muted); font-size: .55em; margin: .2em 0 .6em; }
-.proj-body .std-text { font-size: 1em; margin: 0; line-height: 1.35; }
-.proj-body .std-text .sub { margin-left: .5em; }
-.proj-body .version-label { font-size: .5em; }
 
 /* ---------- Print ---------- */
 @media print {
