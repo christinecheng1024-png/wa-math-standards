@@ -946,6 +946,14 @@
       try { localStorage.setItem("iosTipDismissed", "1"); } catch (e) {}
     });
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      // When an update takes over, reload once so the page runs the new code with the new data.
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
   }
