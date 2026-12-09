@@ -304,6 +304,8 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 .sba-no .sba-part-status { background: var(--removed-bg); color: var(--removed); }
 .sba-note, .sba-src { font-size: .85rem; color: var(--muted); font-style: italic; margin: .5rem 0 0; }
 
+.search-note { display: block; margin-top: .25rem; font-size: .9rem; color: var(--muted); }
+
 /* ---------- SBA claim distribution page ---------- */
 .grade-pick { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 1rem; }
 .grade-pick a {

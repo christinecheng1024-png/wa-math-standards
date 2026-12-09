@@ -60,10 +60,30 @@
     });
   }
 
+  // terms is a search matcher (see buildMatcher): phrases are marked as they are; other words are
+  // marked when their word stem matches one searched for.
   function highlight(text, terms) {
-    if (!terms || !terms.length) return esc(text);
-    const re = new RegExp("(" + terms.map(reEsc).join("|") + ")", "gi");
-    return text.split(re).map((part, i) => (i % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part))).join("");
+    if (!terms || (!terms.phrases.length && !terms.stems.length)) return esc(text);
+    const marked = [];
+    if (terms.phrases.length) {
+      const re = new RegExp(terms.phrases.map(reEsc).join("|"), "gi");
+      let m;
+      while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; } marked.push([m.index, m.index + m[0].length]); }
+    }
+    if (terms.stems.length) {
+      const re = /[A-Za-z0-9\u00C0-\u024F]+/g;
+      let m;
+      while ((m = re.exec(text))) if (terms.wordHit(m[0])) marked.push([m.index, m.index + m[0].length]);
+    }
+    if (!marked.length) return esc(text);
+    marked.sort((a, b) => a[0] - b[0]);
+    let out = "", pos = 0;
+    for (const [a, b] of marked) {
+      if (a < pos) continue;
+      out += esc(text.slice(pos, a)) + "<mark>" + esc(text.slice(a, b)) + "</mark>";
+      pos = b;
+    }
+    return out + esc(text.slice(pos));
   }
 
   function textHTML(text, terms) {
@@ -127,7 +147,114 @@
       s._newText = fold(s.versions.map((v) => v.text).join("\n"));
       s._oldText = s.old ? fold(s.old.text) : "";
       s._meta = fold(words.join(" "));
+      s._newStems = stemIndex(s._newText);
+      s._oldStems = stemIndex(s._oldText);
+      s._metaStems = stemIndex(s._meta);
+      for (const w of (s._newStems + s._oldStems + s._metaStems).split(" ")) if (w) VOCAB.add(w);
     }
+  }
+
+  // ---------- Word matching ----------
+  // A light stemmer so "graphing", "graphs" and "graph" match, and "solve", "solving", "solved" all match.
+  function stem(w) {
+    if (w.length <= 3 || /\d/.test(w)) return w;
+    if (/ies$/.test(w) && w.length > 4) w = w.slice(0, -3) + "y";
+    else if (/(sses|xes|zes|ches|shes)$/.test(w)) w = w.slice(0, -2);
+    else if (/[^siu]s$/.test(w)) w = w.slice(0, -1);
+    if (/ing$/.test(w) && w.length > 5) { w = w.slice(0, -3); if (w.length > 3 && /([^aeiouls])\1$/.test(w)) w = w.slice(0, -1); }
+    else if (/ed$/.test(w) && w.length > 4) { w = w.slice(0, -2); if (w.length > 3 && /([^aeiouls])\1$/.test(w)) w = w.slice(0, -1); }
+    if (/ation$/.test(w)) w = w.slice(0, -3);   // estimation -> estimat (= estimate)
+    if (/ly$/.test(w) && w.length > 5) w = w.slice(0, -2);
+    if (/e$/.test(w) && w.length > 4) w = w.slice(0, -1);
+    return w;
+  }
+  const wordsOf = (t) => t.match(/[a-z0-9\u00C0-\u024F]+/g) || [];
+  const stemIndex = (t) => " " + wordsOf(t).map(stem).join(" ") + " ";
+  const VOCAB = new Set();
+
+  // Words that don't narrow a search.
+  const STOP = new Set(("a an and are as at be by can do does for from how i in into is it of on or that the their " +
+    "this to use using what when where which with about students student kids teach teaching lesson standard standards math mathematics").split(" "));
+
+  // Teacher words for ideas the standards word differently. Keys and values are matched after stemming.
+  const SYNONYMS = {
+    slope: ["rate of change"], average: ["mean"], mean: ["average"],
+    addition: ["add", "sum"], plus: ["add", "sum"], add: ["addition"],
+    subtraction: ["subtract", "difference"], minus: ["subtract"], subtract: ["subtraction"],
+    multiplication: ["multiply", "product"], multiply: ["multiplication", "product"], tabl: ["table"],
+    division: ["divide", "quotient"], divid: ["division", "quotient"],
+    fluency: ["efficiently, flexibly", "fluently"], fluent: ["efficiently, flexibly", "fluently"], fact: ["efficiently, flexibly"],
+    "3d": ["three-dimensional"], "2d": ["two-dimensional"], solid: ["three-dimensional"],
+    shap: ["figure"], figur: ["shape"], trig: ["trigonometric"], stat: ["statistic", "data"],
+    chanc: ["probability", "likely"], odd: ["probability"], negativ: ["integer"], integer: ["negative"],
+    exponent: ["power"], power: ["exponent"], money: ["dollar", "coin", "cent"], clock: ["time"],
+    transformation: ["translation", "reflection", "rotation", "dilation"], algorithm: ["strateg"],
+    percentag: ["percent"], decimal: ["decimal"], round: ["round"],
+  };
+
+  // Edit distance, for small typos ("quadradic").
+  function editDistance(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let rowMin = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  // One search term -> the stems and phrases that count as a match for it.
+  function expandTerm(raw, quoted) {
+    if (quoted) return { label: raw, stems: [], phrases: [raw] };
+    const st = stem(raw);
+    const stems = [st], phrases = [];
+    let fixed = null;
+    for (const alt of SYNONYMS[st] || SYNONYMS[raw] || []) {
+      if (/[\s,\-]/.test(alt)) phrases.push(alt); else stems.push(stem(alt));
+    }
+    // Typo: the word isn't in the standards at all, even as the start of a word.
+    const known = (x) => VOCAB.has(x) || [...VOCAB].some((v) => v.startsWith(x));
+    if (st.length >= 5 && !/\d/.test(st) && !known(st)) {
+      const max = st.length >= 8 ? 2 : 1;
+      let best = null, bestD = max + 1;
+      for (const v of VOCAB) {
+        if (v.length < 4) continue;
+        const d = editDistance(st, v, max);
+        if (d < bestD || (d === bestD && best && v.length < best.length)) { best = v; bestD = d; }
+      }
+      if (best && bestD <= max) { stems.push(best); fixed = best; }
+    }
+    return { label: raw, stems, phrases, fixed };
+  }
+
+  // Does a term appear in one field? 2 = whole word, 1 = start of a longer word / phrase.
+  function termIn(term, stemsStr, text) {
+    let hit = 0;
+    for (const p of term.phrases) if (text.includes(p)) return 2;
+    for (const x of term.stems) {
+      if (stemsStr.includes(" " + x + " ")) return 2;
+      if (x.length >= 3 && stemsStr.includes(" " + x)) hit = 1;
+    }
+    return hit;
+  }
+
+  // For highlighting: every stem and phrase searched for, in a form highlight() can use.
+  function buildMatcher(terms) {
+    const stems = [...new Set(terms.flatMap((t) => t.stems))].filter((x) => x.length > 1);
+    const phrases = [...new Set(terms.flatMap((t) => t.phrases))].filter((x) => x.length > 1);
+    return {
+      stems, phrases,
+      wordHit: (w) => {
+        const s = stem(fold(w));
+        return stems.some((x) => s === x || (x.length >= 3 && s.startsWith(x)));
+      },
+    };
   }
 
   // ---------- Search ----------
@@ -151,9 +278,16 @@
     take(/\s(?:algebra|alg\.?)\s*(1|2|i|ii)(?=\s)/i, (m) => { course = /^(2|ii)$/i.test(m[1]) ? "ALG 2" : "ALG 1"; });
     take(/\s(?:integrated|int\.?)\s*(?:math\s*)?([1-3])(?=\s)/i, (m) => { course = "INT " + m[1]; });
     take(/\s(?:third[\s-]credit|3rd[\s-]credit)(?:\s+math)?(?=\s)/i, () => { course = "HS-3rd Cr+"; });
-    const terms = [];
-    rest.replace(/"([^"]+)"|(\S+)/g, (_, phrase, word) => { terms.push(fold(phrase || word)); });
-    return { kind: terms.length || grade || course ? "words" : "none", terms: terms.filter(Boolean), grade, course };
+    const toks = [];
+    rest.replace(/"([^"]+)"|(\S+)/g, (_, phrase, word) => {
+      if (phrase) { const p = fold(phrase).trim(); if (p) toks.push({ w: p, q: true }); return; }
+      for (const w of wordsOf(fold(word))) toks.push({ w, q: false });
+    });
+    // Drop filler words and single letters, unless that would leave nothing.
+    let kept = toks.filter((r) => r.q || (!STOP.has(r.w) && (r.w.length > 1 || /\d/.test(r.w))));
+    if (!kept.length) kept = toks.filter((r) => r.w.length > 1);
+    const terms = kept.map((r) => expandTerm(r.w, r.q));
+    return { kind: terms.length || grade || course ? "words" : "none", terms, grade, course };
   }
 
   function codeScore(s, parts) {
@@ -171,14 +305,15 @@
   }
 
   function wordScore(s, terms) {
-    let score = 0, onlyOld = true;
+    let score = 0, matched = 0, onlyOld = true;
     for (const t of terms) {
-      const inNew = s._newText.includes(t), inMeta = s._meta.includes(t), inOld = s._oldText.includes(t);
-      if (!inNew && !inMeta && !inOld) return { score: 0 };
+      const inNew = termIn(t, s._newStems, s._newText), inMeta = termIn(t, s._metaStems, s._meta), inOld = termIn(t, s._oldStems, s._oldText);
+      if (!inNew && !inMeta && !inOld) continue;
+      matched++;
       if (inNew || inMeta) onlyOld = false;
-      score += (inNew ? 3 : 0) + (inMeta ? 2 : 0) + (inOld ? 1 : 0);
+      score += inNew * 3 + inMeta * 2 + inOld;
     }
-    return { score, onlyOld };
+    return { score, matched, onlyOld: matched > 0 && onlyOld };
   }
 
   function readState() {
@@ -192,7 +327,7 @@
   function filterAndRank(st) {
     const pq = parseQuery(st.q);
     const course = st.level.startsWith("c:") ? st.level.slice(2) : null;
-    const out = [];
+    let out = [];
     for (const s of DATA.standards) {
       // Removed standards appear only for code searches.
       if (s.removed && pq.kind !== "code") continue;
@@ -219,14 +354,30 @@
       } else if (pq.kind === "words") {
         if (pq.grade && (s.band !== "K8" || s.grade !== pq.grade)) continue;
         if (pq.course && (s.band !== "HS" || !s.courses.includes(pq.course))) continue;
-        const r = pq.terms.length ? wordScore(s, pq.terms) : { score: 1, onlyOld: false };
+        const r = pq.terms.length ? wordScore(s, pq.terms) : { score: 1, matched: 0, onlyOld: false };
         if (!r.score) continue;
         score = r.score; onlyOld = r.onlyOld;
+        out.push({ s, score, onlyOld, matched: r.matched });
+        continue;
       }
       out.push({ s, score, onlyOld });
     }
-    if (pq.kind !== "none") out.sort((a, b) => b.score - a.score || a.s.order - b.s.order);
-    return { list: out, pq, course: course || pq.course || null };
+    // Keep standards with every word. If none has them all, keep the closest: the most words matched.
+    let partial = null;
+    if (pq.kind === "words" && pq.terms.length) {
+      const need = pq.terms.length;
+      const best = out.reduce((m, it) => Math.max(m, it.matched), 0);
+      if (best === need) out = out.filter((it) => it.matched === need);
+      else if (best > 0) {
+        // With 3+ words, also keep standards one word short, so a single odd word doesn't hide good matches.
+        const min = need >= 3 && best >= 3 ? best - 1 : best;
+        out = out.filter((it) => it.matched >= min);
+        partial = { best, need, min };
+      }
+      else out = [];
+    }
+    if (pq.kind !== "none") out.sort((a, b) => (b.matched || 0) - (a.matched || 0) || b.score - a.score || a.s.order - b.s.order);
+    return { list: out, pq, course: course || pq.course || null, partial };
   }
 
   // ---------- Rendering ----------
@@ -402,9 +553,9 @@
     if (!DATA) return;
     const st = readState();
     if (st.lang && !TR) loadTranslations();
-    const { list, pq, course } = filterAndRank(st);
+    const { list, pq, course, partial } = filterAndRank(st);
     current = list;
-    const terms = pq.kind === "words" ? pq.terms.filter((t) => t.length > 1) : [];
+    const terms = pq.kind === "words" && pq.terms.length ? buildMatcher(pq.terms) : null;
     lastCtx = { st, course, terms };
 
     const parts = [];
@@ -419,6 +570,11 @@
     els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
       (parts.length ? " · " + parts.join(" · ") : "")) +
       (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "");
+    const notes = [];
+    const fixes = pq.kind === "words" ? pq.terms.filter((t) => t.fixed) : [];
+    if (fixes.length) notes.push("Also searched for " + fixes.map((t) => "“" + esc(t.fixed) + "”").join(", ") + " (close to what you typed).");
+    if (partial) notes.push("No standard has all " + partial.need + " of your words, so these have " + (partial.min < partial.best ? partial.min + " or " + partial.best : partial.best) + " of them, best matches first. Try fewer words for a closer match.");
+    if (notes.length) els.summary.innerHTML += '<span class="search-note">' + notes.join(" ") + "</span>";
 
     if (!list.length) {
       els.results.innerHTML = '<div class="card"><p>No standards match.</p><p class="old-match">Try fewer words, a shorter code (like <code>7.RP</code>), or clear the filters.</p></div>';
