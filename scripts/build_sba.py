@@ -28,6 +28,8 @@ from pypdf import PdfReader
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "source" / "sba"
 OSPI = "https://ospi.k12.wa.us/sites/default/files/2022-12/Grade_{}_FM_and_Claim_Distribution_2020.pdf"
+PAGE_URL = ("https://ospi.k12.wa.us/student-success/testing/state-testing/"
+            "washington-state-smarter-balanced-assessment-consortium/mathematics-assessment")
 SPECS_URL = "https://csaa.wested.org/wp-content/uploads/2019/11/Mathematics-content-specifications.pdf"
 TEST_GRADES = ["3", "4", "5", "6", "7", "8", "10"]  # Washington gives the high school SBA in grade 10
 
@@ -36,6 +38,18 @@ CLAIMS = {
     2: "Problem Solving",
     3: "Communicating Reasoning",
     4: "Modeling and Data Analysis",
+}
+
+# What each claim means and the math practices that support it (page 2 of every OSPI claim distribution).
+CLAIM_INFO = {
+    1: {"desc": "Students can explain and apply mathematical concepts and interpret and carry out "
+                "mathematical procedures with precision and fluency.", "smps": [5, 6, 7, 8]},
+    2: {"desc": "Students can solve a range of complex well-posed problems in pure and applied mathematics, "
+                "making productive use of knowledge and problem-solving strategies.", "smps": [1, 5, 7, 8]},
+    3: {"desc": "Students can clearly and precisely construct viable arguments to support their own "
+                "reasoning and to critique the reasoning of others.", "smps": [3, 6]},
+    4: {"desc": "Students can analyze complex, real-world scenarios and can construct and use "
+                "mathematical models to interpret and solve problems.", "smps": [2, 4, 5]},
 }
 
 
@@ -235,6 +249,8 @@ def main():
                 ]
         out[s["code"]] = rec
 
+    for key in sorted(unmatched):
+        grades[by_key[key][0]].setdefault("notIn2026", []).append(key)
     if unmatched:
         print("Listed by OSPI but not matched to a WA 2026 standard:", ", ".join(sorted(unmatched)))
     partial = [c for c, r in out.items() if "parts" in r]
@@ -243,6 +259,8 @@ def main():
     result = {
         "meta": {
             "claims": {str(k): v for k, v in CLAIMS.items()},
+            "claimInfo": {str(k): v for k, v in CLAIM_INFO.items()},
+            "pageUrl": PAGE_URL,
             "specsUrl": SPECS_URL,
             "explorerUrl": "https://contentexplorer.smarterbalanced.org/",
         },

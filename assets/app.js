@@ -508,12 +508,13 @@
 
   function view() {
     const h = location.hash.replace(/^#\/?/, "").split("?")[0];
-    return ["practices", "glossary", "about"].includes(h) ? h : "standards";
+    return ["sba", "practices", "glossary", "about"].includes(h) ? h : "standards";
   }
 
   function showView() {
     const v = view();
-    for (const name of ["standards", "practices", "glossary", "about"]) $("view-" + name).hidden = name !== v;
+    for (const name of ["standards", "sba", "practices", "glossary", "about"]) $("view-" + name).hidden = name !== v;
+    if (v === "sba") renderSbaView();
     document.querySelectorAll(".tabs a").forEach((a) => {
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -525,6 +526,86 @@
     trLoading = fetch("data/translations.json").then((r) => r.json()).then((d) => { TR = d; render(); })
       .catch(() => { trLoading = null; toast("Couldn’t load translations"); });
     return trLoading;
+  }
+
+  // ---------- SBA claim distribution view ----------
+  const SBA_GRADES = ["3", "4", "5", "6", "7", "8", "10"];
+  const sbaGradeName = (g) => g === "10" ? "Grade 10 (high school)" : "Grade " + g;
+
+  function sbaGrade() {
+    const h = location.hash.replace(/^#\/?/, "");
+    const i = h.indexOf("?");
+    const g = new URLSearchParams(i >= 0 ? h.slice(i + 1) : "").get("grade");
+    if (SBA_GRADES.includes(g)) return g;
+    try { const saved = localStorage.getItem("sbaGrade"); if (SBA_GRADES.includes(saved)) return saved; } catch (e) {}
+    return "3";
+  }
+
+  function renderSbaView() {
+    if (!SBA || !DATA) return;
+    const g = sbaGrade();
+    try { localStorage.setItem("sbaGrade", g); } catch (e) {}
+    $("sbaGrades").innerHTML = SBA_GRADES.map((x) =>
+      '<a href="#/sba?grade=' + x + '"' + (x === g ? ' aria-current="page"' : "") + ">" + (x === "10" ? "Grade 10" : "Grade " + x) + "</a>").join("");
+
+    const info = SBA.grades[g];
+    const names = SBA.meta.claims;
+    const claimInfo = SBA.meta.claimInfo || {};
+    const rows = Object.entries(SBA.standards).filter(([, a]) => a.grade === g)
+      .map(([code, a]) => ({ code, a, s: byCode[code] })).filter((r) => r.s)
+      .sort((x, y) => x.s.order - y.s.order);
+
+    // Claim totals for this grade
+    const count = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    rows.forEach((r) => r.a.claims.forEach((c) => { count[c]++; }));
+    const targets = Object.keys(info.targets);
+
+    const claimCards = ["1", "2", "3", "4"].map((c) => {
+      const ci = claimInfo[c] || {};
+      const smps = (ci.smps || []).map((n) => '<a href="#/practices">SMP ' + n + "</a>").join(", ");
+      const n = count[c];
+      return '<article class="claim-card claim-' + c + '"><h3><span class="claim-num">Claim ' + c + "</span> " + esc(names[c]) + "</h3>" +
+        (ci.desc ? "<p>" + esc(ci.desc) + "</p>" : "") +
+        '<p class="claim-meta"><strong>' + n + "</strong> standard" + (n === 1 ? "" : "s") +
+        (c === "1" ? " in " + targets.length + " targets (A–" + targets[targets.length - 1] + ")" : " listed") +
+        (smps ? " · Practices: " + smps : "") + "</p></article>";
+    }).join("");
+
+    const stdRow = (r) => {
+      const a = r.a, s = r.s;
+      const text = s.versions[0].text.split("\n")[0];
+      const chips = [1, 2, 3, 4].map((c) => '<span class="cl' + (a.claims.includes(c) ? " on" : "") + '" title="Claim ' + c + ": " +
+        esc(names[c]) + (a.claims.includes(c) ? "" : " (not listed)") + '">' + c + "</span>").join("");
+      return '<li class="dist-std"><div class="dist-codes"><a href="#/?q=' + encodeURIComponent(s.code) + '">' + esc(s.code) + "</a>" +
+        '<span class="dist-old">' + esc(a.old) + "</span>" + (a.parts ? '<span class="dist-partly">partly</span>' : "") + "</div>" +
+        '<p class="dist-text">' + esc(text) + "</p>" +
+        '<div class="dist-claims" aria-label="' + esc(claimList(a.claims)) + '">' + chips + "</div></li>";
+    };
+
+    const blocks = targets.map((t) => {
+      const ti = info.targets[t];
+      const list = rows.filter((r) => r.a.target === t);
+      return '<section class="dist-target"><h3><span class="dist-letter">Target ' + esc(t) + "</span> " + esc(ti.title) + "</h3>" +
+        '<p class="sba-tags dist-tags"><span class="' + (ti.supporting ? "" : "pri") + '">' + (ti.supporting ? "Supporting cluster" : "Priority cluster") + "</span>" +
+        (ti.dok ? "<span>DOK " + esc(ti.dok) + "</span>" : "") + "</p>" +
+        '<ul class="dist-list">' + list.map(stdRow).join("") + "</ul></section>";
+    });
+    const other = rows.filter((r) => !r.a.target);
+    if (other.length) blocks.push('<section class="dist-target"><h3><span class="dist-letter">Claims 2–4</span> Not in a Claim 1 target</h3>' +
+      '<p class="sba-note">OSPI lists these for Claims 2–4 only.</p><ul class="dist-list">' + other.map(stdRow).join("") + "</ul></section>");
+
+    const gone = (info.notIn2026 || []).length
+      ? '<p class="sba-note">OSPI’s document also lists ' + info.notIn2026.map(esc).join(", ") + ", which is not in the WA 2026 standards.</p>" : "";
+
+    $("sbaView").innerHTML =
+      '<h2 class="dist-h">' + esc(sbaGradeName(g)) + " · " + rows.length + " standards</h2>" +
+      '<div class="claim-cards">' + claimCards + "</div>" +
+      '<p class="sba-note dist-key">Each standard shows the claims it’s assessed in, highlighted 1–4. All standards are eligible for Claims 2–4; the ones listed make up most of the items for that claim. ' +
+      "This shows where standards are assessed, not how much of the test each claim makes up.</p>" +
+      blocks.join("") + gone +
+      '<p class="sba-src">From OSPI’s <a href="' + esc(info.source) + '" target="_blank" rel="noopener">' + esc(sbaGradeName(g)) + " claim distribution ↗</a> " +
+      '(<a href="' + esc(SBA.meta.pageUrl || "") + '" target="_blank" rel="noopener">all grades ↗</a>). DOK from the Smarter Balanced Content Specifications. ' +
+      "The SBA is written to the 2011 standards, so each 2026 standard is matched through its 2011 code; standards new in 2026 aren’t listed.</p>";
   }
 
   // ---------- Other views ----------
@@ -669,7 +750,8 @@
     $("licenseText").textContent = DATA.meta.license;
     render();
     fetch("data/coherence.json").then((r) => r.json()).then((d) => { COH = d; render(); }).catch(() => {});
-    fetch("data/sba.json").then((r) => r.json()).then((d) => { SBA = d; render(); }).catch(() => {});
+    fetch("data/sba.json").then((r) => r.json()).then((d) => { SBA = d; render(); if (view() === "sba") renderSbaView(); })
+      .catch(() => { $("sbaView").innerHTML = '<p class="summary">Couldn’t load the claim distribution. Check your connection and reload.</p>'; });
   }
 
   init();

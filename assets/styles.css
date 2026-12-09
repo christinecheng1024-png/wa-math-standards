@@ -304,6 +304,47 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 .sba-no .sba-part-status { background: var(--removed-bg); color: var(--removed); }
 .sba-note, .sba-src { font-size: .85rem; color: var(--muted); font-style: italic; margin: .5rem 0 0; }
 
+/* ---------- SBA claim distribution page ---------- */
+.grade-pick { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 1rem; }
+.grade-pick a {
+  text-decoration: none; font-weight: 600; padding: .4rem .85rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); min-height: 36px; display: inline-flex; align-items: center;
+}
+.grade-pick a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.dist-h { font-size: 1.3rem; margin: .2rem 0 .8rem; }
+.claim-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+@media (max-width: 720px) { .claim-cards { grid-template-columns: 1fr; } }
+.claim-card { background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: var(--radius); padding: .8rem 1rem; box-shadow: var(--shadow); }
+.claim-card h3 { font-size: 1.05rem; margin: 0 0 .35rem; }
+.claim-card p { margin: .3rem 0; font-size: .95rem; }
+.claim-num { color: var(--accent); }
+.claim-meta { color: var(--muted); }
+.dist-key { margin: .8rem 0 1rem; }
+.dist-target { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem 1rem; margin-bottom: .8rem; box-shadow: var(--shadow); }
+.dist-target h3 { font-size: 1.05rem; margin: 0 0 .3rem; }
+.dist-letter { display: inline-block; font-size: .85rem; font-weight: 700; padding: .1rem .55rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent); margin-right: .3rem; vertical-align: .08em; }
+.dist-tags { margin: 0 0 .5rem; display: flex; }
+.dist-tags span { background: var(--surface-2); }
+.dist-tags span.pri { background: var(--priority-bg); color: var(--priority); }
+.dist-list { list-style: none; margin: 0; padding: 0; }
+.dist-std { display: grid; grid-template-columns: 11rem 1fr auto; gap: .2rem .8rem; align-items: start; padding: .5rem 0; border-top: 1px solid var(--border); }
+.dist-codes { display: flex; flex-direction: column; gap: .1rem; font-family: var(--mono); font-size: .85rem; }
+.dist-codes a { font-weight: 700; }
+.dist-old { color: var(--muted); }
+.dist-partly { font-family: var(--font); font-size: .75rem; font-weight: 700; color: var(--priority); }
+.dist-text { margin: 0; font-size: .93rem; }
+.dist-claims { display: flex; gap: .25rem; }
+.dist-claims .cl {
+  width: 1.6rem; height: 1.6rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
+  font-size: .8rem; font-weight: 700; color: var(--muted); border: 1px dashed var(--border); opacity: .6;
+}
+.dist-claims .cl.on { background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent); opacity: 1; }
+@media (max-width: 600px) {
+  .dist-std { grid-template-columns: 1fr auto; }
+  .dist-codes { flex-direction: row; flex-wrap: wrap; gap: .5rem; }
+  .dist-text { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* ---------- Practices & glossary ---------- */
 .smp { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: .8rem; }
 .smp h2 { font-size: 1.15rem; margin: 0 0 .4rem; }
