@@ -1,5 +1,5 @@
 /* Offline support. Bump VERSION whenever you publish changes so installed copies update. */
-const VERSION = "v8";
+const VERSION = "v9";
 const CACHE = "wa-math-" + VERSION;
 const FILES = [
   "./",
@@ -10,6 +10,7 @@ const FILES = [
   "data/translations.json",
   "data/coherence.json",
   "data/sba.json",
+  "data/sampleitems.json",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",

@@ -14,6 +14,7 @@
   let trLoading = null;
   let COH = null;           // coherence.json (Coherence Map connections)
   let SBA = null;           // sba.json (Smarter Balanced claims and targets)
+  let SI = null;            // sampleitems.json (Smarter Balanced sample item counts)
   const sbaOpen = new Set(); // codes whose SBA panel is open
   const byCode = {};        // WA code -> record
   let current = [];         // records currently listed
@@ -452,9 +453,51 @@
   // ---------- Smarter Balanced (SBA) ----------
   const claimList = (cs) => cs.length === 1 ? "Claim " + cs[0] : "Claims " + cs.slice(0, -1).join(", ") + (cs.length > 2 ? "," : "") + " and " + cs[cs.length - 1];
 
+  // ---------- Smarter Balanced sample items ----------
+  // A link to sampleitems.smarterbalanced.org, filtered to math, a grade, a claim, and a target or standard.
+  function siUrl(grade, claim, opts) {
+    const p = new URLSearchParams({ Subject: "MATH", Grade: String(SI.meta.gradeParam[grade]), Claim: "MATH" + claim });
+    if (opts && opts.target) p.set("Target", opts.target);
+    if (opts && opts.std) p.set("CoreStandards", opts.std);
+    return SI.meta.url + "?" + p.toString();
+  }
+  const items = (n) => n + (n === 1 ? " item" : " items");
+  const siLink = (url, text) => '<a class="si-link" href="' + esc(url) + '" target="_blank" rel="noopener">' + text + " ↗</a>";
+
+  // The "Practice with sample items" block for one standard.
+  function sampleItemsHTML(s, a) {
+    if (!SI) return "";
+    const own = SI.standards[s.code];
+    const grade = a ? a.grade : own && own.grade;
+    const gi = grade && SI.grades[grade];
+    if (!gi) return "";
+    const links = [];
+    if (own) {
+      links.push("<li><strong>This standard:</strong> " + own.labels.map(([label, n]) =>
+        siLink(siUrl(grade, 1, { std: label }), esc(label) + " · " + items(n))).join(" ") + "</li>");
+    } else {
+      links.push('<li class="sba-no">No Claim 1 sample items for this standard yet.</li>');
+    }
+    if (a && a.target && gi.targets[a.target]) {
+      links.push("<li><strong>Same target:</strong> " + siLink(siUrl(grade, 1, { target: a.target }), "Claim 1 Target " + esc(a.target) + " · " + items(gi.targets[a.target])) + "</li>");
+    }
+    const other = (a ? a.claims : []).filter((c) => c > 1 && gi.claims[c]);
+    if (other.length) {
+      links.push("<li><strong>Claims 2–4</strong> (not tied to one standard): " + other.map((c) =>
+        siLink(siUrl(grade, c), "Claim " + c + " · " + items(gi.claims[c]))).join(" ") + "</li>");
+    }
+    return '<div class="si"><h4>Practice with sample items</h4><ul>' + links.join("") + "</ul>" +
+      '<p class="sba-note">Opens Smarter Balanced’s Sample Items site, filtered for you. Counts as of ' + esc(SI.meta.collected) + ".</p></div>";
+  }
+
   function sbaButton(s, idx) {
     const a = SBA && SBA.standards[s.code];
-    if (!a) return "";
+    if (!a) {
+      // Not in OSPI's claim distribution, but Smarter Balanced has sample items for it.
+      if (!(SI && SI.standards[s.code])) return "";
+      const open = sbaOpen.has(s.code);
+      return '<button type="button" class="btn btn-small btn-sba" data-act="sba" data-i="' + idx + '" aria-expanded="' + open + '" aria-controls="sba-' + idx + '">SBA sample items</button>';
+    }
     const open = sbaOpen.has(s.code);
     const label = a.eligible ? "SBA: eligible in Claims 2–4"
       : "SBA: " + claimList(a.claims) + (a.target ? " · Target " + a.target : "") + (a.parts ? " · partly" : "");
@@ -463,7 +506,13 @@
 
   function sbaHTML(s, idx) {
     const a = SBA && SBA.standards[s.code];
-    if (!a) return "";
+    if (!a) {
+      if (!(SI && SI.standards[s.code])) return "";
+      return '<div class="sba" id="sba-' + idx + '"' + (sbaOpen.has(s.code) ? "" : " hidden") + ">" +
+        "<h3>Smarter Balanced · High school SBA (grade 10)</h3>" +
+        '<p class="sba-note">OSPI’s claim distribution doesn’t list this standard, but Smarter Balanced has Claim 1 sample items for it.</p>' +
+        sampleItemsHTML(s, null) + "</div>";
+    }
     const g = SBA.grades[a.grade];
     const names = SBA.meta.claims;
     const testName = a.grade === "10" ? "High school SBA (grade 10)" : "Grade " + a.grade + " SBA";
@@ -490,7 +539,7 @@
     const eligible = a.eligible ? '<p class="sba-note">Not a focus of any claim, but eligible to appear in Claims 2–4.</p>' : "";
     return '<div class="sba" id="sba-' + idx + '"' + (sbaOpen.has(s.code) ? "" : " hidden") + ">" +
       "<h3>Smarter Balanced · " + esc(testName) + "</h3>" +
-      '<ul class="sba-claims">' + rows + "</ul>" + eligible + parts +
+      '<ul class="sba-claims">' + rows + "</ul>" + eligible + parts + sampleItemsHTML(s, a) +
       '<p class="sba-src">From OSPI’s <a href="' + esc(g.source) + '" target="_blank" rel="noopener">claim distribution ↗</a>, which follows the Smarter Balanced item specifications. ' +
       "The SBA is written to the 2011 standards, so this is matched through " + esc(a.old) + ". " +
       'Item specs and sample items: <a href="' + esc(SBA.meta.explorerUrl) + '" target="_blank" rel="noopener">Smarter Content Explorer ↗</a></p></div>';
@@ -722,6 +771,7 @@
     rows.forEach((r) => r.a.claims.forEach((c) => { count[c]++; }));
     const targets = Object.keys(info.targets);
 
+    const si = SI && SI.grades[g];
     const claimCards = ["1", "2", "3", "4"].map((c) => {
       const ci = claimInfo[c] || {};
       const smps = (ci.smps || []).map((n) => '<a href="#/practices">SMP ' + n + "</a>").join(", ");
@@ -730,7 +780,8 @@
         (ci.desc ? "<p>" + esc(ci.desc) + "</p>" : "") +
         '<p class="claim-meta"><strong>' + n + "</strong> standard" + (n === 1 ? "" : "s") +
         (c === "1" ? " in " + targets.length + " targets (A–" + targets[targets.length - 1] + ")" : " listed") +
-        (smps ? " · Practices: " + smps : "") + "</p></article>";
+        (smps ? " · Practices: " + smps : "") + "</p>" +
+        (si && si.claims[c] ? '<p class="claim-si">' + siLink(siUrl(g, c), "Sample items · " + items(si.claims[c])) + "</p>" : "") + "</article>";
     }).join("");
 
     const stdRow = (r) => {
@@ -739,7 +790,9 @@
       const chips = [1, 2, 3, 4].map((c) => '<span class="cl' + (a.claims.includes(c) ? " on" : "") + '" title="Claim ' + c + ": " +
         esc(names[c]) + (a.claims.includes(c) ? "" : " (not listed)") + '">' + c + "</span>").join("");
       return '<li class="dist-std"><div class="dist-codes"><a href="#/?q=' + encodeURIComponent(s.code) + '">' + esc(s.code) + "</a>" +
-        '<span class="dist-old">' + esc(a.old) + "</span>" + (a.parts ? '<span class="dist-partly">partly</span>' : "") + "</div>" +
+        '<span class="dist-old">' + esc(a.old) + "</span>" + (a.parts ? '<span class="dist-partly">partly</span>' : "") +
+        (SI && SI.standards[s.code] ? SI.standards[s.code].labels.map(([label, n]) =>
+          siLink(siUrl(g, 1, { std: label }), (SI.standards[s.code].labels.length > 1 ? esc(label) + ": " : "") + items(n))).join("") : "") + "</div>" +
         '<p class="dist-text">' + esc(text) + "</p>" +
         '<div class="dist-claims" aria-label="' + esc(claimList(a.claims)) + '">' + chips + "</div></li>";
     };
@@ -749,7 +802,8 @@
       const list = rows.filter((r) => r.a.target === t);
       return '<section class="dist-target"><h3><span class="dist-letter">Target ' + esc(t) + "</span> " + esc(ti.title) + "</h3>" +
         '<p class="sba-tags dist-tags"><span class="' + (ti.supporting ? "" : "pri") + '">' + (ti.supporting ? "Supporting cluster" : "Priority cluster") + "</span>" +
-        (ti.dok ? "<span>DOK " + esc(ti.dok) + "</span>" : "") + "</p>" +
+        (ti.dok ? "<span>DOK " + esc(ti.dok) + "</span>" : "") +
+        (si && si.targets[t] ? siLink(siUrl(g, 1, { target: t }), "Sample items · " + items(si.targets[t])) : "") + "</p>" +
         '<ul class="dist-list">' + list.map(stdRow).join("") + "</ul></section>";
     });
     const other = rows.filter((r) => !r.a.target);
@@ -917,6 +971,7 @@
     $("licenseText").textContent = DATA.meta.license;
     render();
     fetch("data/coherence.json").then((r) => r.json()).then((d) => { COH = d; render(); }).catch(() => {});
+    fetch("data/sampleitems.json").then((r) => r.json()).then((d) => { SI = d; render(); if (view() === "sba") renderSbaView(); }).catch(() => {});
     fetch("data/sba.json").then((r) => r.json()).then((d) => { SBA = d; render(); if (view() === "sba") renderSbaView(); })
       .catch(() => { $("sbaView").innerHTML = '<p class="summary">Couldn’t load the claim distribution. Check your connection and reload.</p>'; });
   }

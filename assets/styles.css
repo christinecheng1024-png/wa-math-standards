@@ -304,6 +304,17 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 .sba-no .sba-part-status { background: var(--removed-bg); color: var(--removed); }
 .sba-note, .sba-src { font-size: .85rem; color: var(--muted); font-style: italic; margin: .5rem 0 0; }
 
+.si { margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--border); }
+.si h4 { font-size: .92rem; margin: 0 0 .35rem; }
+.si ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; font-size: .93rem; }
+.si-link {
+  display: inline-block; font-size: .82rem; font-weight: 600; text-decoration: none; padding: .1rem .55rem; margin: .1rem .2rem .1rem 0;
+  border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); white-space: nowrap;
+}
+.si-link:hover, .si-link:focus-visible { background: var(--accent); color: var(--accent-text); }
+.claim-si { margin-top: .4rem !important; }
+.dist-codes .si-link { font-family: var(--font); font-weight: 600; align-self: flex-start; }
+.dist-tags .si-link { margin-left: .2rem; }
 .search-note { display: block; margin-top: .25rem; font-size: .9rem; color: var(--muted); }
 
 /* ---------- SBA claim distribution page ---------- */
