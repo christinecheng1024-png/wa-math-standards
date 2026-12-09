@@ -143,7 +143,7 @@
       const words = [];
       if (s.band === "K8") words.push(gradeLabel(s.grade), s.grade === "K" ? "K" : "");
       else words.push("high school", coursesLabel(s.courses), s.courses.join(" "));
-      words.push(s.domain, catLabel(s));
+      words.push(s.domain, catLabel(s), s.cat);
       s._newText = fold(s.versions.map((v) => v.text).join("\n"));
       s._oldText = s.old ? fold(s.old.text) : "";
       s._meta = fold(words.join(" "));
@@ -577,7 +577,13 @@
     if (notes.length) els.summary.innerHTML += '<span class="search-note">' + notes.join(" ") + "</span>";
 
     if (!list.length) {
-      els.results.innerHTML = '<div class="card"><p>No standards match.</p><p class="old-match">Try fewer words, a shorter code (like <code>7.RP</code>), or clear the filters.</p></div>';
+      let hint = "Try fewer words, or a shorter code (like <code>7.RP</code>).";
+      if (st.q && parts.length) {
+        const n = filterAndRank(Object.assign({}, st, { level: "", domain: "", cat: "", pri: false, nw: false })).list.length;
+        if (n) hint = "<strong>" + n + (n === 1 ? " standard matches" : " standards match") + " with no filters</strong> (you have " + esc(parts.join(", ")) +
+          ' selected). <button type="button" class="btn btn-small" data-act="clearFilters">Show all ' + n + "</button>";
+      }
+      els.results.innerHTML = '<div class="card"><p>No standards match.</p><p class="old-match">' + hint + "</p></div>";
     } else {
       // Render in chunks so large lists stay responsive.
       const first = 60;
@@ -798,6 +804,11 @@
       if (!btn) return;
       const act = btn.dataset.act;
       if (act === "clear") return clearAll();
+      if (act === "clearFilters") {
+        els.level.value = ""; els.domain.value = ""; els.cat.value = "";
+        els.onlyPriority.checked = els.onlyNew.checked = false;
+        fillCats(); render(); return;
+      }
       const item = current[+btn.dataset.i];
       if (!item) return;
       const s = item.s;
