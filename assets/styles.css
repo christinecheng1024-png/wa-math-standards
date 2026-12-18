@@ -503,6 +503,9 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
     font-family: var(--font); color: #1f2937; font-size: 10pt; line-height: 1.38;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
     orphans: 3; widows: 3;
+    /* Part of the margin lives here, so text stays off the paper's edge even if
+       the print window's Margins is set to None or Minimum. */
+    padding: 0 .35cm;
   }
   .pd.pd-small { font-size: 8.5pt; }
   .pd .std-text { margin: 0; font-size: 1em; color: #1f2937; }

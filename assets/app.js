@@ -1224,7 +1224,7 @@
     const css = (t) => '"' + t.replace(/["\\]/g, "\\$&") + '"';
     let pageStyle = $("pageStyle");
     if (!pageStyle) { pageStyle = document.createElement("style"); pageStyle.id = "pageStyle"; document.head.appendChild(pageStyle); }
-    pageStyle.textContent = "@media print { @page { size: " + (o.layout === "table" ? "landscape" : "portrait") + "; margin: 1.3cm 1.3cm 1.6cm;" +
+    pageStyle.textContent = "@media print { @page { size: " + (o.layout === "table" ? "landscape" : "portrait") + "; margin: 1.3cm 1cm 1.5cm;" +
       " @bottom-left { content: " + css("WA Math Standards · " + title) + "; font: 8pt system-ui, sans-serif; color: #666; }" +
       ' @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #666; } } }';
     document.body.classList.add("printing");
