@@ -148,6 +148,27 @@ button, input, select { font: inherit; color: inherit; }
 }
 .icon-btn sup { font-size: .7em; }
 
+/* ---------- Welcome / how to use ---------- */
+.welcome {
+  width: min(30rem, calc(100vw - 2rem)); padding: 0;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 20px 50px rgba(16, 24, 40, .25);
+}
+.welcome > form { padding: 1.5rem; }
+.welcome::backdrop { background: rgba(11, 20, 38, .45); }
+.welcome h2 { margin: 0 0 1rem; font-size: 1.35rem; }
+.welcome-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.welcome-steps li { display: flex; gap: .75rem; align-items: flex-start; }
+.welcome-steps p { margin: .1rem 0 0; color: var(--muted); }
+.step-num {
+  flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent);
+}
+.welcome-tip { margin: 1.1rem 0 0; padding: .6rem .8rem; border-radius: 8px; background: var(--surface-2); font-size: .9rem; }
+.welcome-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.25rem; }
+
 /* ---------- Install tip ---------- */
 .install-tip {
   display: flex; align-items: center; gap: .75rem;

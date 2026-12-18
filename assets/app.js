@@ -958,10 +958,29 @@
     }
   }
 
+  // ---------- How to use (welcome) ----------
+  function setupWelcome() {
+    const dlg = $("welcome");
+    if (!dlg || typeof dlg.showModal !== "function") return;
+    const open = () => { $("welcomeHide").checked = true; dlg.showModal(); $("welcomeGo").focus(); };
+    $("helpBtn").addEventListener("click", open);
+    dlg.addEventListener("close", () => {
+      try {
+        if ($("welcomeHide").checked) localStorage.setItem("welcomeSeen", "1");
+        else localStorage.removeItem("welcomeSeen");
+      } catch (e) {}
+    });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    let seen = false;
+    try { seen = localStorage.getItem("welcomeSeen") === "1"; } catch (e) {}
+    if (!seen) open();
+  }
+
   // ---------- Start ----------
   async function init() {
     bind();
     setupInstall();
+    setupWelcome();
     showView();
     try {
       DATA = await fetch("data/standards.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });

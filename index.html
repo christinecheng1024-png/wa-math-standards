@@ -43,6 +43,7 @@
         <a href="#/about" data-view="about">About</a>
       </nav>
       <div class="tools">
+        <button type="button" class="icon-btn" id="helpBtn" aria-label="How to use this site" title="How to use">?</button>
         <button type="button" class="icon-btn" id="textSmaller" aria-label="Smaller text" title="Smaller text">A<sup>−</sup></button>
         <button type="button" class="icon-btn" id="textLarger" aria-label="Larger text" title="Larger text">A<sup>+</sup></button>
         <button type="button" class="icon-btn" id="themeToggle" aria-label="Switch light or dark mode" title="Light / dark">◐</button>
@@ -171,6 +172,23 @@
   <footer class="footer">
     <p>This resource was adapted from original materials provided by the Office of Superintendent of Public Instruction. Original materials may be accessed at <a href="https://ospi.k12.wa.us/student-success/resources-subject-area/mathematics/mathematics-k-12-learning-standards" target="_blank" rel="noopener">Mathematics K–12 Learning Standards</a>. Licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Not an official OSPI site. Standard connections and progression notes from the <a href="https://achievethecore.org/coherence-map/" target="_blank" rel="noopener">Coherence Map</a> by Achieve the Core. <a href="#/about">About &amp; license</a></p>
   </footer>
+
+  <dialog id="welcome" class="welcome" aria-labelledby="welcomeTitle">
+    <form method="dialog">
+      <h2 id="welcomeTitle">How to use this site</h2>
+      <ol class="welcome-steps">
+        <li><span class="step-num" aria-hidden="true">1</span><div><strong>Search</strong><p>Type a standard number (<code>7.RP.2</code>) or a word (<code>fractions</code>).</p></div></li>
+        <li><span class="step-num" aria-hidden="true">2</span><div><strong>Narrow it down</strong><p>Use the filters to pick a grade or course.</p></div></li>
+        <li><span class="step-num" aria-hidden="true">3</span><div><strong>Dig deeper</strong><p>Tap <strong>SBA</strong> on a standard to see test claims and sample items.</p></div></li>
+        <li><span class="step-num" aria-hidden="true">4</span><div><strong>Explore</strong><p>The tabs at the top have SBA Claims, Practices, and a Glossary.</p></div></li>
+      </ol>
+      <p class="welcome-tip">Tip: <strong>A−</strong> / <strong>A+</strong> change text size, <strong>◐</strong> switches dark mode, and <strong>?</strong> brings this back.</p>
+      <div class="welcome-foot">
+        <label class="check"><input type="checkbox" id="welcomeHide" checked> Don’t show this again</label>
+        <button class="btn" id="welcomeGo" value="go">Get started</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
