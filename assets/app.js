@@ -660,6 +660,8 @@
     const anyFilter = st.q || parts.length;
     const active = parts.length + (st.old ? 1 : 0) + (st.coh ? 1 : 0) + (st.lang ? 1 : 0);
     $("filtersToggle").textContent = "Filters" + (active ? " (" + active + ")" : "");
+    // The pathway only matters for high school; hide it when a K–8 grade is picked.
+    $("pathField").hidden = DATA.meta.grades.includes(st.level);
     if (anyFilter) browseAll = false;
     if (!anyFilter && !browseAll) {
       // Start screen: no standards until the user searches or picks a filter.

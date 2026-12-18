@@ -196,8 +196,9 @@ main { flex: 1; width: 100%; max-width: 68.75rem; margin: 0 auto; padding: 1rem 
 #q:focus { border-color: var(--accent); outline: none; }
 .filter-row {
   display: grid; gap: .6rem; margin-top: .75rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
 }
+.field[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
 .field select {
   min-height: 44px; padding: .4rem .5rem; border-radius: 8px;
