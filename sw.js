@@ -1,5 +1,5 @@
 /* Offline support. Bump VERSION whenever you publish changes so installed copies update. */
-const VERSION = "v12";
+const VERSION = "v13";
 const CACHE = "wa-math-" + VERSION;
 const FILES = [
   "./",

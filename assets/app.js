@@ -599,6 +599,9 @@
 
   let lastCtx = null;
   let browseAll = false;
+  // Make sure every card is on the page (large lists render in two steps).
+  function finishRender() { if (render._rest) render._rest(); }
+  window.addEventListener("beforeprint", finishRender);
   function startHTML(total) {
     const chip = (v, label) => '<button type="button" class="chip" data-act="pickLevel" data-level="' + esc(v) + '">' + esc(label) + "</button>";
     const m = DATA.meta;
@@ -640,7 +643,13 @@
     }
     els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
       (parts.length ? " · " + parts.join(" · ") : "")) +
-      (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "");
+      (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "") +
+      (list.length ? ' <button type="button" class="btn btn-small btn-quiet print-btn" data-act="print">Print / Save as PDF</button>' : "");
+    $("printHead").innerHTML = "<h1>WA Math Standards (2026)</h1><p>" +
+      esc([st.q ? "Search: “" + st.q + "”" : ""].concat(parts).filter(Boolean).join(" · ") || "All standards") +
+      " · " + list.length + (list.length === 1 ? " standard" : " standards") + "</p>" +
+      "<p class=\"print-src\">Printed " + esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) +
+      " from " + esc(location.href.split("#")[0]) + " · Source: OSPI, CC BY 4.0. Check the official documents for authoritative wording.</p>";
     const notes = [];
     const fixes = pq.kind === "words" ? pq.terms.filter((t) => t.fixed) : [];
     if (fixes.length) notes.push("Also searched for " + fixes.map((t) => "“" + esc(t.fixed) + "”").join(", ") + " (close to what you typed).");
@@ -661,10 +670,12 @@
       els.results.innerHTML = list.slice(0, first).map((it, i) => cardHTML(it, i, lastCtx)).join("");
       if (list.length > first) {
         const token = (render._token = {});
-        requestAnimationFrame(() => {
+        render._rest = () => {
+          render._rest = null;
           if (render._token !== token) return;
           els.results.insertAdjacentHTML("beforeend", list.slice(first).map((it, i) => cardHTML(it, i + first, lastCtx)).join(""));
-        });
+        };
+        requestAnimationFrame(() => render._rest && render._rest());
       }
     }
     writeHash(st);
@@ -885,6 +896,7 @@
         els.summary.scrollIntoView({ block: "nearest" }); return;
       }
       if (act === "browseAll") { browseAll = true; render(); return; }
+      if (act === "print") { finishRender(); window.print(); return; }
       if (act === "clearFilters") {
         els.level.value = ""; els.domain.value = ""; els.cat.value = "";
         els.onlyPriority.checked = els.onlyNew.checked = false;

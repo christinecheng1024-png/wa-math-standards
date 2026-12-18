@@ -427,8 +427,28 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- Print ---------- */
+.print-btn { margin-left: .75rem; vertical-align: middle; }
+.print-head { display: none; }
 @media print {
-  .topbar, .search-panel, .actions, .footer, .install-tip, .summary .link-btn { display: none !important; }
-  body { background: #fff; }
-  .card { box-shadow: none; break-inside: avoid; }
+  :root, :root[data-theme="dark"] {
+    --bg: #fff; --surface: #fff; --surface-2: #f1f3f6; --text: #000; --muted: #444;
+    --border: #ccc; --accent: #1d4ed8; --accent-soft: #eef2fb; --mark: transparent;
+    --priority: #6b3a00; --priority-bg: #fff1d6; --new: #0b5a31; --new-bg: #e3f5ea;
+    color-scheme: light;
+  }
+  @page { margin: 1.5cm; }
+  .topbar, .search-panel, .actions, .footer, .install-tip, .summary, .start, .toast, .welcome, .skip { display: none !important; }
+  body { background: #fff; font-size: 11pt; }
+  main { max-width: none; padding: 0; }
+  .print-head { display: block; margin: 0 0 1rem; padding-bottom: .6rem; border-bottom: 2px solid #000; }
+  .print-head h1 { margin: 0 0 .2rem; font-size: 16pt; }
+  .print-head p { margin: 0; font-weight: 600; }
+  .print-head .print-src { margin-top: .3rem; font-weight: 400; font-size: 9pt; color: #444; }
+  .results { gap: .5rem; }
+  .card { box-shadow: none; break-inside: avoid; border: 1px solid #ccc; padding: .6rem .8rem; }
+  a { color: inherit; text-decoration: none; }
+  details:not([open]), .coh-none { display: none !important; }
+  .card .code { font-size: 1.05em; }
+  .badges { margin: .2rem 0 .3rem; }
+  .card p { margin: .3rem 0; }
 }
