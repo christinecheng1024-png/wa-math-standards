@@ -598,6 +598,19 @@
   }
 
   let lastCtx = null;
+  let browseAll = false;
+  function startHTML(total) {
+    const chip = (v, label) => '<button type="button" class="chip" data-act="pickLevel" data-level="' + esc(v) + '">' + esc(label) + "</button>";
+    const m = DATA.meta;
+    return '<div class="start">' +
+      "<h2>Find a standard</h2>" +
+      "<p>Search above, or pick a grade or course to start.</p>" +
+      '<div class="chip-group"><span class="chip-label">K–8</span>' + m.grades.map((g) => chip(g, g === "K" ? "K" : "Grade " + g)).join("") + "</div>" +
+      '<div class="chip-group"><span class="chip-label">High school</span>' + chip("HS", "All high school") +
+        m.courses.map((c) => chip("c:" + c.id, c.name)).join("") + "</div>" +
+      '<p class="start-all"><button type="button" class="link-btn" data-act="browseAll">Or browse all ' + total + " standards</button></p>" +
+      "</div>";
+  }
   function render() {
     if (!DATA) return;
     const st = readState();
@@ -616,6 +629,15 @@
     const anyFilter = st.q || parts.length;
     const active = parts.length + (st.old ? 1 : 0) + (st.coh ? 1 : 0) + (st.lang ? 1 : 0);
     $("filtersToggle").textContent = "Filters" + (active ? " (" + active + ")" : "");
+    if (anyFilter) browseAll = false;
+    if (!anyFilter && !browseAll) {
+      // Start screen: no standards until the user searches or picks a filter.
+      render._token = null;
+      els.summary.innerHTML = "";
+      els.results.innerHTML = startHTML(list.length);
+      writeHash(st);
+      return;
+    }
     els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
       (parts.length ? " · " + parts.join(" · ") : "")) +
       (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "");
@@ -858,6 +880,11 @@
       if (!btn) return;
       const act = btn.dataset.act;
       if (act === "clear") return clearAll();
+      if (act === "pickLevel") {
+        els.level.value = btn.dataset.level; fillCats(); render();
+        els.summary.scrollIntoView({ block: "nearest" }); return;
+      }
+      if (act === "browseAll") { browseAll = true; render(); return; }
       if (act === "clearFilters") {
         els.level.value = ""; els.domain.value = ""; els.cat.value = "";
         els.onlyPriority.checked = els.onlyNew.checked = false;
@@ -921,6 +948,7 @@
   function clearAll() {
     els.q.value = ""; els.level.value = ""; els.domain.value = ""; els.cat.value = "";
     els.onlyPriority.checked = els.onlyNew.checked = els.showOld.checked = els.showCoh.checked = false;
+    browseAll = false;
     fillCats(); render(); els.q.focus();
   }
 

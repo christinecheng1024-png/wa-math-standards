@@ -234,6 +234,21 @@ main { flex: 1; width: 100%; max-width: 68.75rem; margin: 0 auto; padding: 1rem 
 
 /* ---------- Result cards ---------- */
 .results { display: grid; gap: .8rem; }
+.start {
+  padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); text-align: center;
+}
+.start h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
+.start > p { margin: 0 0 1.1rem; color: var(--muted); }
+.chip-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .45rem; margin: 0 0 .9rem; }
+.chip-label { width: 100%; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.chip {
+  min-height: 40px; padding: .35rem .85rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.start .start-all { margin: .4rem 0 0; }
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 1rem 1.1rem; box-shadow: var(--shadow);
