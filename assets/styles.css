@@ -230,6 +230,17 @@ main { flex: 1; width: 100%; max-width: 68.75rem; margin: 0 auto; padding: 1rem 
 }
 
 .summary { color: var(--muted); margin: 1rem .2rem .6rem; font-weight: 600; }
+/* Search, filters and the results line stay put while the standards scroll. */
+.sticky-head {
+  position: sticky; top: var(--topbar-h, 0px); z-index: 10;
+  background: var(--bg);
+  margin: -1rem -.5rem 0; padding: 1rem .5rem .05rem;
+  max-height: calc(100dvh - var(--topbar-h, 0px)); overflow-y: auto;
+}
+.sticky-head.stuck { box-shadow: 0 8px 8px -8px rgba(16, 24, 40, .25); }
+.sticky-head .summary { margin-bottom: .5rem; }
+.card, .sba { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--head-h, 0px) + .5rem); }
+@media (max-height: 520px) { .sticky-head { position: static; max-height: none; } }
 .summary .link-btn { margin-left: .5rem; }
 .link-btn { background: none; border: 0; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
 
@@ -454,6 +465,7 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
     color-scheme: light;
   }
   @page { margin: 1.5cm; }
+  .sticky-head { position: static; max-height: none; box-shadow: none !important; padding: 0; margin: 0; }
   .topbar, .search-panel, .actions, .footer, .install-tip, .summary, .start, .toast, .welcome, .skip { display: none !important; }
   body { background: #fff; font-size: 11pt; }
   main { max-width: none; padding: 0; }

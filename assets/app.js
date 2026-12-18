@@ -1080,9 +1080,28 @@
     if (!seen) open();
   }
 
+  // ---------- Frozen header ----------
+  // Keep the sticky search area just under the top bar, and know how tall both are.
+  function setupStickyHead() {
+    const root = document.documentElement.style;
+    const bar = document.querySelector(".topbar");
+    const head = $("stickyHead");
+    const measure = () => {
+      root.setProperty("--topbar-h", bar.offsetHeight + "px");
+      root.setProperty("--head-h", head.offsetHeight + "px");
+    };
+    measure();
+    if ("ResizeObserver" in window) { const ro = new ResizeObserver(measure); ro.observe(bar); ro.observe(head); }
+    else window.addEventListener("resize", measure);
+    const onScroll = () => head.classList.toggle("stuck", head.getBoundingClientRect().top <= bar.offsetHeight + 1 && window.scrollY > 0);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
   // ---------- Start ----------
   async function init() {
     bind();
+    setupStickyHead();
     setupInstall();
     setupWelcome();
     showView();

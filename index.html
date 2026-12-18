@@ -61,6 +61,7 @@
     <!-- STANDARDS -->
     <section id="view-standards" class="view" aria-labelledby="h-standards">
       <h1 id="h-standards" class="visually-hidden">Search the standards</h1>
+      <div class="sticky-head" id="stickyHead">
       <form class="search-panel" id="searchForm" role="search" onsubmit="return false">
         <div class="search-row">
           <label for="q" class="visually-hidden">Search by standard number or keyword</label>
@@ -101,8 +102,9 @@
         </div>
       </form>
 
-      <div id="printHead" class="print-head"></div>
       <p id="summary" class="summary" aria-live="polite"></p>
+      </div>
+      <div id="printHead" class="print-head"></div>
       <div id="results" class="results"></div>
       <p id="loading" class="summary">Loading standards…</p>
     </section>
