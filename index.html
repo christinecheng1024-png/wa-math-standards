@@ -104,7 +104,7 @@
 
       <p id="summary" class="summary" aria-live="polite"></p>
       </div>
-      <div id="printHead" class="print-head"></div>
+      <div id="printDoc"></div>
       <div id="results" class="results"></div>
       <p id="loading" class="summary">Loading standards…</p>
     </section>
@@ -193,6 +193,36 @@
       <div class="welcome-foot">
         <label class="check"><input type="checkbox" id="welcomeHide" checked> Don’t show this again</label>
         <button class="btn" id="welcomeGo" value="go">Get started</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="printDlg" class="welcome print-dlg" aria-labelledby="printDlgTitle">
+    <form method="dialog">
+      <h2 id="printDlgTitle">Print / Save as PDF</h2>
+      <fieldset class="pd-field">
+        <legend>Layout</legend>
+        <div class="pd-choices">
+          <label class="pd-choice"><input type="radio" name="pdLayout" value="cards"><span><strong>Cards</strong><small>Each standard in its own box with tags. Easy to read and share.</small></span></label>
+          <label class="pd-choice"><input type="radio" name="pdLayout" value="compact"><span><strong>Compact list</strong><small>Code and text in two columns. A whole grade fits on a few pages.</small></span></label>
+          <label class="pd-choice"><input type="radio" name="pdLayout" value="table"><span><strong>Planning table</strong><small>Code, standard, priority, and SBA, plus blank Unit / Notes and ✓ Taught columns. Prints sideways.</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset class="pd-field">
+        <legend>Include</legend>
+        <label class="check"><input type="checkbox" name="pdTags"> Grade / course tags <span class="pd-hint"></span></label>
+        <label class="check"><input type="checkbox" name="pdSba"> SBA claims</label>
+        <label class="check"><input type="checkbox" name="pdOld"> 2011 wording</label>
+      </fieldset>
+      <fieldset class="pd-field pd-inline">
+        <legend>Text size</legend>
+        <label class="check"><input type="radio" name="pdSize" value="normal"> Normal</label>
+        <label class="check"><input type="radio" name="pdSize" value="small"> Small</label>
+      </fieldset>
+      <p class="welcome-tip">To make a PDF, choose <strong>Save as PDF</strong> as the destination in the print window.</p>
+      <div class="welcome-foot">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn print-go" value="print">Print / Save as PDF</button>
       </div>
     </form>
   </dialog>

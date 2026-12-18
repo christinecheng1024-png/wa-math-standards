@@ -558,6 +558,15 @@
       'Item specs and sample items: <a href="' + esc(SBA.meta.explorerUrl) + '" target="_blank" rel="noopener">Smarter Content Explorer ↗</a></p></div>';
   }
 
+  function priorityLabel(s, course) {
+    if (s.band === "K8") return s.priority ? "Priority" : "";
+    if (!s.priorityIn.length) return "";
+    if (course) return s.priorityIn.includes(course) ? "Priority" : "";
+    const shown = shownCourses(s.courses);
+    const pin = s.priorityIn.filter((c) => shown.includes(c));
+    return !pin.length ? "" : pin.length === shown.length ? "Priority" : "Priority in " + coursesLabel(pin);
+  }
+
   function cardHTML(item, idx, ctx) {
     const { s, onlyOld } = item;
     const { st, course, terms } = ctx;
@@ -567,14 +576,8 @@
     else shownCourses(s.courses).forEach((c) => b.push('<span class="badge course" title="' + esc(courseName[c]) + '">' + esc(courseName[c]) + "</span>"));
     if (s.domain) b.push('<span class="badge">' + esc(s.domain) + "</span>");
     if (s.cat) b.push('<span class="badge" title="Previous (2011) domain">' + esc(catLabel(s)) + "</span>");
-    if (s.band === "K8" && s.priority) b.push('<span class="badge priority">Priority</span>');
-    if (s.band === "HS" && s.priorityIn.length) {
-      const shown = shownCourses(s.courses);
-      const pin = s.priorityIn.filter((c) => shown.includes(c));
-      const label = course ? (s.priorityIn.includes(course) ? "Priority" : "") :
-        !pin.length ? "" : pin.length === shown.length ? "Priority" : "Priority in " + coursesLabel(pin);
-      if (label) b.push('<span class="badge priority">' + esc(label) + "</span>");
-    }
+    const pLabel = priorityLabel(s, course);
+    if (pLabel) b.push('<span class="badge priority">' + esc(pLabel) + "</span>");
     if (s.isNew) b.push('<span class="badge new">New in 2026</span>');
 
     const vs = versionsFor(s, course);
@@ -619,7 +622,6 @@
   let browseAll = false;
   // Make sure every card is on the page (large lists render in two steps).
   function finishRender() { if (render._rest) render._rest(); }
-  window.addEventListener("beforeprint", finishRender);
   function hsChips(chip) {
     const m = DATA.meta;
     const p = els.path.value;
@@ -675,11 +677,6 @@
       (parts.length ? " · " + parts.join(" · ") : "")) +
       (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "") +
       (list.length ? ' <button type="button" class="btn btn-small print-btn" data-act="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Print / Save as PDF</button>' : "");
-    $("printHead").innerHTML = "<h1>WA Math Standards (2026)</h1><p>" +
-      esc([st.q ? "Search: “" + st.q + "”" : ""].concat(parts).filter(Boolean).join(" · ") || "All standards") +
-      " · " + list.length + (list.length === 1 ? " standard" : " standards") + "</p>" +
-      "<p class=\"print-src\">Printed " + esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) +
-      " from " + esc(location.href.split("#")[0]) + " · Source: OSPI, CC BY 4.0. Check the official documents for authoritative wording.</p>";
     const notes = [];
     const fixes = pq.kind === "words" ? pq.terms.filter((t) => t.fixed) : [];
     if (fixes.length) notes.push("Also searched for " + fixes.map((t) => "“" + esc(t.fixed) + "”").join(", ") + " (close to what you typed).");
@@ -960,7 +957,7 @@
       }
       if (act === "pathBoth") { setPath(""); fillCats(); render(); return; }
       if (act === "browseAll") { browseAll = true; render(); return; }
-      if (act === "print") { finishRender(); window.print(); return; }
+      if (act === "print") { openPrintOptions(); return; }
       if (act === "clearFilters") {
         els.level.value = ""; els.domain.value = ""; els.cat.value = "";
         els.onlyPriority.checked = els.onlyNew.checked = false;
@@ -1080,6 +1077,185 @@
     if (!seen) open();
   }
 
+  // ---------- Print ----------
+  // The printout is its own document (#printDoc), built from the current results.
+  // The app icon drawn in SVG, so nothing has to load once printing starts.
+  const PRINT_LOGO = '<svg class="pd-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#fff"/>' +
+    '<g stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"><path d="M8 12h8M12 8v8M24 12h8M9 25l6 6M15 25l-6 6M24 28h8"/></g>' +
+    '<circle cx="28" cy="24" r="1.6" fill="#1d4ed8"/><circle cx="28" cy="32" r="1.6" fill="#1d4ed8"/></svg>';
+  const PRINT_DEFAULTS = { layout: "cards", size: "normal", tags: true, sba: true, old: false };
+  const DOMAIN_COLORS = { "Quantity": "#1d4ed8", "Relationships": "#7c3aed", "Data Analysis": "#0f766e", "Spatial Reasoning": "#c2410c" };
+  function printOpts() {
+    try { return Object.assign({}, PRINT_DEFAULTS, JSON.parse(localStorage.getItem("printOpts") || "{}")); }
+    catch (e) { return Object.assign({}, PRINT_DEFAULTS); }
+  }
+  function sbaText(s) {
+    const a = SBA && SBA.standards[s.code];
+    if (!a) return "";
+    if (a.eligible) return "Eligible in Claims 2–4";
+    return claimList(a.claims) + (a.target ? " · Target " + a.target : "") + (a.parts ? " (partly)" : "");
+  }
+  function printTitle(st) {
+    const lv = st.level;
+    if (!lv) return "K–12 Math Standards";
+    if (lv === "HS") return "High School Math Standards";
+    if (lv.startsWith("c:")) return (courseName[lv.slice(2)] || lv.slice(2)) + " Math Standards";
+    return gradeLabel(lv) + " Math Standards";
+  }
+  function printGroups(list) {
+    const items = list.map((it) => it.s).sort((a, b) => a.order - b.order);
+    const order = DATA.meta.domains.concat([""]);
+    return order.map((d) => {
+      const inD = items.filter((s) => (s.domain || "") === d);
+      const cats = [];
+      inD.forEach((s) => {
+        const label = s.cat ? catLabel(s) : "";
+        let g = cats.find((c) => c.label === label);
+        if (!g) cats.push((g = { label, items: [] }));
+        g.items.push(s);
+      });
+      return { domain: d || "Other", color: DOMAIN_COLORS[d] || "#475569", count: inD.length, cats };
+    }).filter((g) => g.count);
+  }
+  function printTextHTML(s, course) {
+    const vs = versionsFor(s, course);
+    if (vs.length === 1) return textHTML(vs[0].text, null);
+    const shown = shownCourses(s.courses);
+    return vs.map((v) => '<div class="pd-vlabel">' + esc(coursesLabel(v.courses.filter((c) => shown.includes(c)))) + "</div>" + textHTML(v.text, null)).join("");
+  }
+  function printTagText(s) {
+    const where = s.band === "K8" ? gradeLabel(s.grade) : coursesLabel(shownCourses(s.courses));
+    return [where, s.domain].filter(Boolean).join(" · ");
+  }
+  function printTranslation(s, st) {
+    if (!st.lang || !TR || !TR[s.code] || !TR[s.code][st.lang]) return "";
+    return '<div class="pd-tr" lang="' + esc(st.lang) + '">' + textHTML(TR[s.code][st.lang], null) + "</div>";
+  }
+  function printItemHead(s, course, o) {
+    const pl = priorityLabel(s, course);
+    return '<span class="pd-code">' + esc(s.code) + "</span>" +
+      (pl ? '<span class="pd-pri">★ ' + esc(pl) + "</span>" : "") +
+      (s.isNew ? '<span class="pd-new">NEW</span>' : "") +
+      (s.old && !s.removed ? '<span class="pd-formerly">formerly ' + esc(s.old.code) + "</span>" : "");
+  }
+  function buildPrintDoc() {
+    const doc = $("printDoc");
+    const st = lastCtx ? lastCtx.st : readState();
+    const course = st.level.startsWith("c:") ? st.level.slice(2) : null;
+    const o = printOpts();
+    const list = current;
+    const groups = printGroups(list);
+    const title = printTitle(st);
+
+    const sub = [];
+    if (st.q) sub.push("Search: “" + st.q + "”");
+    if (st.domain) sub.push(st.domain);
+    if (st.cat) sub.push(els.cat.options[els.cat.selectedIndex].text);
+    if (st.pri) sub.push("Priority only");
+    if (st.nw) sub.push("New in 2026 only");
+    if ((st.level === "HS" || !st.level) && els.path.value) sub.push(els.path.value === "trad" ? "Algebra 1, Geometry, Algebra 2 pathway" : "Integrated Math 1–3 pathway");
+    sub.push(list.length + (list.length === 1 ? " standard" : " standards"));
+    const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+    sub.push(date);
+
+    const legend = '<div class="pd-legend">' +
+      '<span><span class="pd-star">★</span> Priority standard</span>' +
+      '<span><span class="pd-new">NEW</span> New in 2026</span>' +
+      groups.map((g) => '<span><span class="pd-dot" style="--dc:' + g.color + '"></span>' + esc(g.domain) + "</span>").join("") + "</div>";
+    const head = '<header class="pd-head"><div class="pd-band">' + PRINT_LOGO + '' +
+      '<div><div class="pd-kicker">Washington State K–12 Learning Standards for Mathematics (2026)</div>' +
+      "<h1>" + esc(title) + "</h1></div></div>" +
+      '<p class="pd-sub">' + esc(sub.join(" · ")) + "</p>" + legend + "</header>";
+
+    let body = "";
+    if (o.layout === "table") {
+      const cols = 4 + (o.sba ? 1 : 0);
+      body = '<table class="pd-table"><colgroup><col class="c-code"><col><col class="c-pri">' + (o.sba ? '<col class="c-sba">' : "") +
+        '<col class="c-notes"><col class="c-done"></colgroup><thead><tr><th>Code</th><th>Standard</th><th>Priority</th>' +
+        (o.sba ? "<th>SBA</th>" : "") + "<th>Unit / Notes</th><th>✓ Taught</th></tr></thead>" +
+        groups.map((g) => '<tbody style="--dc:' + g.color + '"><tr class="pd-row-domain"><th colspan="' + (cols + 1) + '">' + esc(g.domain) +
+          " <span>· " + g.count + (g.count === 1 ? " standard" : " standards") + "</span></th></tr>" +
+          g.cats.map((c) => (c.label ? '<tr class="pd-row-cat"><th colspan="' + (cols + 1) + '">' + esc(c.label) + "</th></tr>" : "") +
+            c.items.map((s) => {
+              const pl = priorityLabel(s, course);
+              return "<tr" + (pl ? ' class="pri"' : "") + '><td><span class="pd-code">' + esc(s.code) + "</span>" +
+                (s.isNew ? ' <span class="pd-new">NEW</span>' : "") +
+                (s.old && !s.removed ? '<div class="pd-formerly">formerly ' + esc(s.old.code) + "</div>" : "") +
+                (o.tags && s.band === "HS" ? '<div class="pd-formerly">' + esc(coursesLabel(shownCourses(s.courses))) + "</div>" : "") +
+                "</td><td>" + printTextHTML(s, course) +
+                (o.old && s.old && !s.removed ? '<div class="pd-old"><strong>2011:</strong> ' + textHTML(s.old.text, null) + "</div>" : "") +
+                "</td><td>" + (pl ? '<span class="pd-star">★</span> ' + esc(pl) : "") + "</td>" +
+                (o.sba ? "<td>" + esc(sbaText(s)).replace(" · ", "<br>") + "</td>" : "") +
+                '<td></td><td class="pd-done"><span class="pd-box"></span></td></tr>';
+            }).join("")).join("") + "</tbody>").join("") + "</table>";
+    } else {
+      const compact = o.layout === "compact";
+      body = groups.map((g) => '<section class="pd-domain" style="--dc:' + g.color + '"><h2>' + esc(g.domain) +
+        " <span>· " + g.count + (g.count === 1 ? " standard" : " standards") + "</span></h2>" +
+        (compact ? '<div class="pd-cols">' : "") +
+        g.cats.map((c) => (c.label ? '<h3 class="pd-cat">' + esc(c.label) + "</h3>" : "") +
+          c.items.map((s) => {
+            const pri = priorityLabel(s, course) ? " pri" : "";
+            const extra =
+              (o.old && s.old && !s.removed ? '<div class="pd-old"><strong>2011 wording:</strong> ' + textHTML(s.old.text, null) + "</div>" : "") +
+              (o.sba && sbaText(s) ? '<div class="pd-meta">SBA: ' + esc(sbaText(s)) + "</div>" : "") +
+              printTranslation(s, st);
+            return compact
+              ? '<div class="pd-item' + pri + '"><div class="pd-item-head">' + printItemHead(s, course, o) + "</div>" + printTextHTML(s, course) + extra + "</div>"
+              : '<article class="pd-card' + pri + '"><div class="pd-card-head">' + printItemHead(s, course, o) + "</div>" +
+                (o.tags ? '<div class="pd-tags">' + esc(printTagText(s)) + "</div>" : "") +
+                printTextHTML(s, course) + extra + "</article>";
+          }).join("")).join("") +
+        (compact ? "</div>" : "") + "</section>").join("");
+    }
+
+    const end = '<p class="pd-end">Source: Washington Office of Superintendent of Public Instruction (OSPI), Mathematics K–12 Learning Standards, licensed CC BY 4.0. ' +
+      "Not an official OSPI document; check the official documents for authoritative wording. Printed " + esc(date) + " from " + esc(location.href.split("#")[0]) + "</p>";
+
+    doc.className = "pd pd-" + o.layout + (o.size === "small" ? " pd-small" : "");
+    doc.innerHTML = head + body + end;
+    // Footer with the title and page numbers (Chrome and Edge).
+    const css = (t) => '"' + t.replace(/["\\]/g, "\\$&") + '"';
+    let pageStyle = $("pageStyle");
+    if (!pageStyle) { pageStyle = document.createElement("style"); pageStyle.id = "pageStyle"; document.head.appendChild(pageStyle); }
+    pageStyle.textContent = "@media print { @page { size: " + (o.layout === "table" ? "landscape" : "portrait") + "; margin: 1.3cm 1.3cm 1.6cm;" +
+      " @bottom-left { content: " + css("WA Math Standards · " + title) + "; font: 8pt system-ui, sans-serif; color: #666; }" +
+      ' @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #666; } } }';
+    document.body.classList.add("printing");
+  }
+  function clearPrintDoc() {
+    document.body.classList.remove("printing");
+    const ps = $("pageStyle"); if (ps) ps.textContent = "";
+  }
+  function canPrintDoc() { return view() === "standards" && current && current.length && !$("results").querySelector(".start"); }
+  window.addEventListener("beforeprint", () => { if (canPrintDoc()) buildPrintDoc(); else clearPrintDoc(); });
+  window.addEventListener("afterprint", clearPrintDoc);
+
+  function openPrintOptions() {
+    const dlg = $("printDlg");
+    const o = printOpts();
+    const f = dlg.querySelector("form");
+    f.pdLayout.value = o.layout; f.pdSize.value = o.size;
+    f.pdTags.checked = o.tags; f.pdSba.checked = o.sba; f.pdOld.checked = o.old;
+    const sync = () => { f.pdTags.closest("label").querySelector(".pd-hint").textContent = f.pdLayout.value === "compact" ? "(not in Compact list)" : ""; };
+    f.onchange = sync; sync();
+    if (typeof dlg.showModal !== "function") { window.print(); return; }
+    dlg.returnValue = "";
+    dlg.showModal();
+  }
+  function setupPrintDialog() {
+    const dlg = $("printDlg");
+    if (!dlg) return;
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => {
+      if (dlg.returnValue !== "print") return;
+      const f = dlg.querySelector("form");
+      const o = { layout: f.pdLayout.value, size: f.pdSize.value, tags: f.pdTags.checked, sba: f.pdSba.checked, old: f.pdOld.checked };
+      try { localStorage.setItem("printOpts", JSON.stringify(o)); } catch (e) {}
+      setTimeout(() => window.print(), 50);
+    });
+  }
+
   // ---------- Frozen header ----------
   // Keep the sticky search area just under the top bar, and know how tall both are.
   function setupStickyHead() {
@@ -1102,6 +1278,7 @@
   async function init() {
     bind();
     setupStickyHead();
+    setupPrintDialog();
     setupInstall();
     setupWelcome();
     showView();
