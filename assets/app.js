@@ -672,7 +672,7 @@
     els.summary.innerHTML = esc(list.length + (list.length === 1 ? " standard" : " standards") +
       (parts.length ? " · " + parts.join(" · ") : "")) +
       (anyFilter ? ' <button type="button" class="link-btn" data-act="clear">Clear search and filters</button>' : "") +
-      (list.length ? ' <button type="button" class="btn btn-small btn-quiet print-btn" data-act="print">Print / Save as PDF</button>' : "");
+      (list.length ? ' <button type="button" class="btn btn-small print-btn" data-act="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Print / Save as PDF</button>' : "");
     $("printHead").innerHTML = "<h1>WA Math Standards (2026)</h1><p>" +
       esc([st.q ? "Search: “" + st.q + "”" : ""].concat(parts).filter(Boolean).join(" · ") || "All standards") +
       " · " + list.length + (list.length === 1 ? " standard" : " standards") + "</p>" +

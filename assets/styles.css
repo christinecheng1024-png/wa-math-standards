@@ -431,7 +431,19 @@ details.coh > summary { cursor: pointer; color: var(--accent); font-weight: 600;
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- Print ---------- */
-.print-btn { margin-left: .75rem; vertical-align: middle; }
+.print-btn {
+  margin-left: .75rem; vertical-align: middle;
+  --print: #0f6e6e; --print-bg: #e3f4f3; --print-border: #8fcfcb;
+  background: var(--print-bg); color: var(--print); border-color: var(--print-border);
+}
+.print-btn:hover { background: var(--print); color: #fff; border-color: var(--print); filter: none; }
+.print-btn svg { width: 1.05em; height: 1.05em; flex: none; }
+:root[data-theme="dark"] .print-btn { --print: #6fd6cf; --print-bg: #12383a; --print-border: #2a6b69; }
+:root[data-theme="dark"] .print-btn:hover { color: #0b1426; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .print-btn { --print: #6fd6cf; --print-bg: #12383a; --print-border: #2a6b69; }
+  :root:not([data-theme="light"]) .print-btn:hover { color: #0b1426; }
+}
 .print-head { display: none; }
 @media print {
   :root, :root[data-theme="dark"] {
