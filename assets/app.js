@@ -1084,7 +1084,7 @@
     '<g stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"><path d="M8 12h8M12 8v8M24 12h8M9 25l6 6M15 25l-6 6M24 28h8"/></g>' +
     '<circle cx="28" cy="24" r="1.6" fill="#1d4ed8"/><circle cx="28" cy="32" r="1.6" fill="#1d4ed8"/></svg>';
   const PRINT_DEFAULTS = { layout: "cards", size: "normal", tags: true, sba: true, old: false };
-  const DOMAIN_COLORS = { "Quantity": "#1d4ed8", "Relationships": "#7c3aed", "Data Analysis": "#0f766e", "Spatial Reasoning": "#c2410c" };
+  const DOMAIN_COLORS = { "Quantity": "#1d4ed8", "Relationships": "#6d28d9", "Data Analysis": "#0f766e", "Spatial Reasoning": "#be185d" };
   function printOpts() {
     try { return Object.assign({}, PRINT_DEFAULTS, JSON.parse(localStorage.getItem("printOpts") || "{}")); }
     catch (e) { return Object.assign({}, PRINT_DEFAULTS); }
@@ -1123,9 +1123,10 @@
     const shown = shownCourses(s.courses);
     return vs.map((v) => '<div class="pd-vlabel">' + esc(coursesLabel(v.courses.filter((c) => shown.includes(c)))) + "</div>" + textHTML(v.text, null)).join("");
   }
-  function printTagText(s) {
-    const where = s.band === "K8" ? gradeLabel(s.grade) : coursesLabel(shownCourses(s.courses));
-    return [where, s.domain].filter(Boolean).join(" · ");
+  // Only what the title and headings don't already say.
+  function printTagText(s, st) {
+    if (s.band === "K8") return DATA.meta.grades.includes(st.level) ? "" : gradeLabel(s.grade);
+    return coursesLabel(shownCourses(s.courses));
   }
   function printTranslation(s, st) {
     if (!st.lang || !TR || !TR[s.code] || !TR[s.code][st.lang]) return "";
@@ -1137,6 +1138,13 @@
       (pl ? '<span class="pd-pri">★ ' + esc(pl) + "</span>" : "") +
       (s.isNew ? '<span class="pd-new">NEW</span>' : "") +
       (s.old && !s.removed ? '<span class="pd-formerly">formerly ' + esc(s.old.code) + "</span>" : "");
+  }
+  function printLeft(s, course) {
+    const pl = priorityLabel(s, course);
+    return '<div class="pd-code">' + esc(s.code) + "</div>" +
+      (pl ? '<div class="pd-pri">★ ' + esc(pl) + "</div>" : "") +
+      (s.isNew ? '<div><span class="pd-new">NEW</span></div>' : "") +
+      (s.old && !s.removed ? '<div class="pd-formerly">formerly ' + esc(s.old.code) + "</div>" : "");
   }
   function buildPrintDoc() {
     const doc = $("printDoc");
@@ -1162,51 +1170,49 @@
       '<span><span class="pd-star">★</span> Priority standard</span>' +
       '<span><span class="pd-new">NEW</span> New in 2026</span>' +
       groups.map((g) => '<span><span class="pd-dot" style="--dc:' + g.color + '"></span>' + esc(g.domain) + "</span>").join("") + "</div>";
-    const head = '<header class="pd-head"><div class="pd-band">' + PRINT_LOGO + '' +
+    const head = '<header class="pd-head"><div class="pd-band">' + PRINT_LOGO +
       '<div><div class="pd-kicker">Washington State K–12 Learning Standards for Mathematics (2026)</div>' +
       "<h1>" + esc(title) + "</h1></div></div>" +
       '<p class="pd-sub">' + esc(sub.join(" · ")) + "</p>" + legend + "</header>";
 
     let body = "";
+    const count = (n) => n + (n === 1 ? " standard" : " standards");
+    const oldHTML = (s, label) => o.old && s.old && !s.removed ? '<div class="pd-old"><strong>' + label + ":</strong> " + textHTML(s.old.text, null) + "</div>" : "";
+    const tagHTML = (s) => { const t = o.tags ? printTagText(s, st) : ""; return t ? '<div class="pd-tags">' + esc(t) + "</div>" : ""; };
     if (o.layout === "table") {
       const cols = 4 + (o.sba ? 1 : 0);
-      body = '<table class="pd-table"><colgroup><col class="c-code"><col><col class="c-pri">' + (o.sba ? '<col class="c-sba">' : "") +
-        '<col class="c-notes"><col class="c-done"></colgroup><thead><tr><th>Code</th><th>Standard</th><th>Priority</th>' +
+      body = '<table class="pd-table"><colgroup><col class="c-code"><col>' + (o.sba ? '<col class="c-sba">' : "") +
+        '<col class="c-notes"><col class="c-done"></colgroup><thead><tr><th>Code</th><th>Standard</th>' +
         (o.sba ? "<th>SBA</th>" : "") + "<th>Unit / Notes</th><th>✓ Taught</th></tr></thead>" +
-        groups.map((g) => '<tbody style="--dc:' + g.color + '"><tr class="pd-row-domain"><th colspan="' + (cols + 1) + '">' + esc(g.domain) +
-          " <span>· " + g.count + (g.count === 1 ? " standard" : " standards") + "</span></th></tr>" +
-          g.cats.map((c) => (c.label ? '<tr class="pd-row-cat"><th colspan="' + (cols + 1) + '">' + esc(c.label) + "</th></tr>" : "") +
-            c.items.map((s) => {
-              const pl = priorityLabel(s, course);
-              return "<tr" + (pl ? ' class="pri"' : "") + '><td><span class="pd-code">' + esc(s.code) + "</span>" +
-                (s.isNew ? ' <span class="pd-new">NEW</span>' : "") +
-                (s.old && !s.removed ? '<div class="pd-formerly">formerly ' + esc(s.old.code) + "</div>" : "") +
-                (o.tags && s.band === "HS" ? '<div class="pd-formerly">' + esc(coursesLabel(shownCourses(s.courses))) + "</div>" : "") +
-                "</td><td>" + printTextHTML(s, course) +
-                (o.old && s.old && !s.removed ? '<div class="pd-old"><strong>2011:</strong> ' + textHTML(s.old.text, null) + "</div>" : "") +
-                "</td><td>" + (pl ? '<span class="pd-star">★</span> ' + esc(pl) : "") + "</td>" +
-                (o.sba ? "<td>" + esc(sbaText(s)).replace(" · ", "<br>") + "</td>" : "") +
-                '<td></td><td class="pd-done"><span class="pd-box"></span></td></tr>';
-            }).join("")).join("") + "</tbody>").join("") + "</table>";
+        groups.map((g) => '<tbody style="--dc:' + g.color + '"><tr class="pd-row-domain"><th colspan="' + cols + '">' + esc(g.domain) +
+          " <span>· " + count(g.count) + "</span></th></tr>" +
+          g.cats.map((c) => (c.label ? '<tr class="pd-row-cat"><th colspan="' + cols + '">' + esc(c.label) + "</th></tr>" : "") +
+            c.items.map((s) => "<tr><td>" + printLeft(s, course) + "</td><td>" + tagHTML(s) + printTextHTML(s, course) + oldHTML(s, "2011") + "</td>" +
+              (o.sba ? "<td>" + esc(sbaText(s).replace(", and ", ", ").replace(" and ", ", ")).replace(" · ", "<br>") + "</td>" : "") +
+              '<td></td><td class="pd-done"><span class="pd-box"></span></td></tr>').join("")).join("") + "</tbody>").join("") + "</table>";
     } else {
       const compact = o.layout === "compact";
-      body = groups.map((g) => '<section class="pd-domain" style="--dc:' + g.color + '"><h2>' + esc(g.domain) +
-        " <span>· " + g.count + (g.count === 1 ? " standard" : " standards") + "</span></h2>" +
-        (compact ? '<div class="pd-cols">' : "") +
-        g.cats.map((c) => (c.label ? '<h3 class="pd-cat">' + esc(c.label) + "</h3>" : "") +
-          c.items.map((s) => {
-            const pri = priorityLabel(s, course) ? " pri" : "";
-            const extra =
-              (o.old && s.old && !s.removed ? '<div class="pd-old"><strong>2011 wording:</strong> ' + textHTML(s.old.text, null) + "</div>" : "") +
-              (o.sba && sbaText(s) ? '<div class="pd-meta">SBA: ' + esc(sbaText(s)) + "</div>" : "") +
-              printTranslation(s, st);
-            return compact
-              ? '<div class="pd-item' + pri + '"><div class="pd-item-head">' + printItemHead(s, course, o) + "</div>" + printTextHTML(s, course) + extra + "</div>"
-              : '<article class="pd-card' + pri + '"><div class="pd-card-head">' + printItemHead(s, course, o) + "</div>" +
-                (o.tags ? '<div class="pd-tags">' + esc(printTagText(s)) + "</div>" : "") +
-                printTextHTML(s, course) + extra + "</article>";
-          }).join("")).join("") +
-        (compact ? "</div>" : "") + "</section>").join("");
+      const item = (s) => {
+        const pri = priorityLabel(s, course) ? " pri" : "";
+        const extra = oldHTML(s, "2011 wording") +
+          (o.sba && sbaText(s) ? '<div class="pd-meta">SBA: ' + esc(sbaText(s)) + "</div>" : "") +
+          printTranslation(s, st);
+        return compact
+          ? '<div class="pd-item' + pri + '"><div class="pd-item-head">' + printItemHead(s, course, o) + "</div>" + printTextHTML(s, course) + extra + "</div>"
+          : '<div class="pd-row' + pri + '"><div class="pd-left">' + printLeft(s, course) + "</div>" +
+            '<div class="pd-right">' + tagHTML(s) + printTextHTML(s, course) + extra + "</div></div>";
+      };
+      // Headings are kept on the same page as the first standard under them.
+      body = groups.map((g) => {
+        const h2 = "<h2>" + esc(g.domain) + " <span>· " + count(g.count) + "</span></h2>";
+        const cats = g.cats.map((c, ci) => {
+          const h3 = c.label ? '<h3 class="pd-cat">' + esc(c.label) + "</h3>" : "";
+          const first = '<div class="pd-keep">' + (compact ? "" : (ci === 0 ? h2 : "")) + h3 + item(c.items[0]) + "</div>";
+          return first + c.items.slice(1).map(item).join("");
+        }).join("");
+        return '<section class="pd-domain" style="--dc:' + g.color + '">' +
+          (compact ? h2 + '<div class="pd-cols">' + cats + "</div>" : cats) + "</section>";
+      }).join("");
     }
 
     const end = '<p class="pd-end">Source: Washington Office of Superintendent of Public Instruction (OSPI), Mathematics K–12 Learning Standards, licensed CC BY 4.0. ' +
