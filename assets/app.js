@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const els = {
-    q: $("q"), level: $("level"), domain: $("domain"), cat: $("cat"), lang: $("lang"),
+    q: $("q"), level: $("level"), path: $("path"), domain: $("domain"), cat: $("cat"), lang: $("lang"),
     onlyPriority: $("onlyPriority"), onlyNew: $("onlyNew"), showOld: $("showOld"), showCoh: $("showCoh"),
     results: $("results"), summary: $("summary"), loading: $("loading"),
   };
@@ -104,6 +104,16 @@
   // ---------- Records ----------
   function gradeLabel(g) { return g === "K" ? "Kindergarten" : "Grade " + g; }
   function coursesLabel(list) { return list.map((c) => courseName[c] || c).join(", "); }
+  // High school pathways: teachers follow one sequence, so the other one can be hidden.
+  const PATHS = { trad: ["ALG 1", "GEO", "ALG 2"], int: ["INT 1", "INT 2", "INT 3"] };
+  function pathOf(c) { return PATHS.trad.includes(c) ? "trad" : PATHS.int.includes(c) ? "int" : ""; }
+  function shownCourses(list) {
+    const p = els.path.value;
+    if (!p) return list;
+    const other = p === "trad" ? PATHS.int : PATHS.trad;
+    const r = list.filter((c) => !other.includes(c));
+    return r.length ? r : list;
+  }
   function catLabel(s) {
     const info = catInfo[s.band][s.cat];
     if (!info) return s.cat;
@@ -383,8 +393,11 @@
 
   // ---------- Rendering ----------
   function versionsFor(s, course) {
-    if (course && s.versions.length > 1) return s.versions.filter((v) => v.courses.includes(course));
-    return s.versions;
+    if (s.versions.length < 2) return s.versions;
+    if (course) return s.versions.filter((v) => v.courses.includes(course));
+    const shown = shownCourses(s.courses);
+    const r = s.versions.filter((v) => v.courses.some((c) => shown.includes(c)));
+    return r.length ? r : s.versions;
   }
 
   function translationHTML(s, st) {
@@ -551,13 +564,15 @@
     const b = [];
     if (s.removed) b.push('<span class="badge removed">Removed in 2026</span>');
     if (s.band === "K8") b.push('<span class="badge">' + esc(gradeLabel(s.grade)) + "</span>");
-    else s.courses.forEach((c) => b.push('<span class="badge course" title="' + esc(courseName[c]) + '">' + esc(courseName[c]) + "</span>"));
+    else shownCourses(s.courses).forEach((c) => b.push('<span class="badge course" title="' + esc(courseName[c]) + '">' + esc(courseName[c]) + "</span>"));
     if (s.domain) b.push('<span class="badge">' + esc(s.domain) + "</span>");
     if (s.cat) b.push('<span class="badge" title="Previous (2011) domain">' + esc(catLabel(s)) + "</span>");
     if (s.band === "K8" && s.priority) b.push('<span class="badge priority">Priority</span>');
     if (s.band === "HS" && s.priorityIn.length) {
+      const shown = shownCourses(s.courses);
+      const pin = s.priorityIn.filter((c) => shown.includes(c));
       const label = course ? (s.priorityIn.includes(course) ? "Priority" : "") :
-        (s.priorityIn.length === s.courses.length ? "Priority" : "Priority in " + coursesLabel(s.priorityIn));
+        !pin.length ? "" : pin.length === shown.length ? "Priority" : "Priority in " + coursesLabel(pin);
       if (label) b.push('<span class="badge priority">' + esc(label) + "</span>");
     }
     if (s.isNew) b.push('<span class="badge new">New in 2026</span>');
@@ -566,11 +581,14 @@
     let body;
     if (vs.length === 1) {
       body = textHTML(vs[0].text, terms);
-      if (course && s.versions.length > 1) body += '<p class="old-match">Wording differs in other courses.</p>';
+      const shownAll = shownCourses(s.courses);
+      if (course && s.versions.some((v) => v !== vs[0] && v.courses.some((c) => shownAll.includes(c))))
+        body += '<p class="old-match">Wording differs in other courses.</p>';
     } else {
       body = vs.map((v) => {
         const vi = s.versions.indexOf(v);
-        return '<div class="version"><div class="version-label">' + esc(coursesLabel(v.courses)) + "</div>" +
+        const shown = shownCourses(s.courses);
+        return '<div class="version"><div class="version-label">' + esc(coursesLabel(v.courses.filter((c) => shown.includes(c)))) + "</div>" +
           textHTML(v.text, terms) +
           '<div class="actions"><button type="button" class="btn btn-small" data-act="copy" data-i="' + idx + '" data-v="' + vi + '">Copy this wording</button></div></div>';
       }).join("");
@@ -602,6 +620,17 @@
   // Make sure every card is on the page (large lists render in two steps).
   function finishRender() { if (render._rest) render._rest(); }
   window.addEventListener("beforeprint", finishRender);
+  function hsChips(chip) {
+    const m = DATA.meta;
+    const p = els.path.value;
+    const row = (key, label) => '<div class="chip-group chip-sub"><span class="chip-sublabel">' + label + "</span>" +
+      m.courses.filter((c) => pathOf(c.id) === key).map((c) => chip("c:" + c.id, c.name)).join("") + "</div>";
+    const rest = m.courses.filter((c) => !pathOf(c.id)).map((c) => chip("c:" + c.id, c.name)).join("");
+    return '<div class="chip-group"><span class="chip-label">High school</span>' + chip("HS", "All high school") + rest + "</div>" +
+      (p ? row(p, "") : row("trad", "Traditional") + row("int", "Integrated")) +
+      (p ? '<p class="path-note">Showing ' + (p === "trad" ? "Algebra 1, Geometry, Algebra 2" : "Integrated Math 1–3") +
+        ' courses. <button type="button" class="link-btn" data-act="pathBoth">Show both pathways</button></p>' : "");
+  }
   function startHTML(total) {
     const chip = (v, label) => '<button type="button" class="chip" data-act="pickLevel" data-level="' + esc(v) + '">' + esc(label) + "</button>";
     const m = DATA.meta;
@@ -609,8 +638,7 @@
       "<h2>Find a standard</h2>" +
       "<p>Search above, or pick a grade or course to start.</p>" +
       '<div class="chip-group"><span class="chip-label">K–8</span>' + m.grades.map((g) => chip(g, g === "K" ? "K" : "Grade " + g)).join("") + "</div>" +
-      '<div class="chip-group"><span class="chip-label">High school</span>' + chip("HS", "All high school") +
-        m.courses.map((c) => chip("c:" + c.id, c.name)).join("") + "</div>" +
+      hsChips(chip) +
       '<p class="start-all"><button type="button" class="link-btn" data-act="browseAll">Or browse all ' + total + " standards</button></p>" +
       "</div>";
   }
@@ -687,12 +715,29 @@
 
   function buildFilters() {
     const m = DATA.meta;
-    els.level.append(opt("", "All grades & courses"),
-      group("K–8", m.grades.map((g) => opt(g, gradeLabel(g)))),
-      group("High school", [opt("HS", "All high school")].concat(m.courses.map((c) => opt("c:" + c.id, c.name)))));
+    els.path.append(opt("", "Both"), opt("trad", "Alg 1, Geo, Alg 2"), opt("int", "Integrated 1–3"));
+    fillLevels();
     els.domain.append(opt("", "All domains"), ...m.domains.map((d) => opt(d, d)));
     els.lang.append(opt("", "None"), ...m.langs.map((l) => opt(l.id, l.name)));
     fillCats();
+  }
+
+  // Course choices depend on the high school pathway.
+  function fillLevels() {
+    const m = DATA.meta;
+    const keep = els.level.value;
+    const p = els.path.value;
+    const courses = m.courses.filter((c) => !p || !pathOf(c.id) || pathOf(c.id) === p);
+    els.level.textContent = "";
+    els.level.append(opt("", "All grades & courses"),
+      group("K–8", m.grades.map((g) => opt(g, gradeLabel(g)))),
+      group("High school", [opt("HS", "All high school")].concat(courses.map((c) => opt("c:" + c.id, c.name)))));
+    els.level.value = [...els.level.options].some((o) => o.value === keep) ? keep : (keep.startsWith("c:") ? "HS" : "");
+  }
+  function setPath(p) {
+    els.path.value = p;
+    try { localStorage.setItem("path", p); } catch (e) {}
+    fillLevels();
   }
 
   // Previous-domain choices depend on the grade/course filter.
@@ -725,6 +770,7 @@
     if (st.domain) p.set("domain", st.domain);
     if (st.cat) p.set("cat", st.cat);
     if (st.lang) p.set("lang", st.lang);
+    if (els.path.value) p.set("path", els.path.value);
     if (st.pri) p.set("priority", "1");
     if (st.nw) p.set("new", "1");
     if (st.old) p.set("old", "1");
@@ -739,7 +785,13 @@
     const p = new URLSearchParams(i >= 0 ? h.slice(i + 1) : "");
     const setSel = (el, v) => { if ([...el.options].some((o) => o.value === v)) el.value = v; else el.value = ""; };
     els.q.value = p.get("q") || "";
-    setSel(els.level, p.get("level") || "");
+    let path = p.get("path");
+    if (path === null) { try { path = localStorage.getItem("path") || ""; } catch (e) { path = ""; } }
+    const lvl = p.get("level") || "";
+    if (lvl.startsWith("c:") && pathOf(lvl.slice(2))) path = pathOf(lvl.slice(2));
+    setSel(els.path, path);
+    fillLevels();
+    setSel(els.level, lvl);
     fillCats();
     setSel(els.domain, p.get("domain") || "");
     setSel(els.cat, p.get("cat") || "");
@@ -877,7 +929,13 @@
     let t;
     els.q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(render, 120); });
     els.q.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(t); render(); els.q.blur(); } });
-    els.level.addEventListener("change", () => { fillCats(); render(); });
+    els.level.addEventListener("change", () => {
+      const v = els.level.value;
+      const p = v.startsWith("c:") ? pathOf(v.slice(2)) : "";
+      if (p && p !== els.path.value) { setPath(p); els.level.value = v; }
+      fillCats(); render();
+    });
+    els.path.addEventListener("change", () => { setPath(els.path.value); fillCats(); render(); });
     [els.domain, els.cat, els.onlyPriority, els.onlyNew, els.showOld, els.showCoh].forEach((el) => el.addEventListener("change", render));
     els.lang.addEventListener("change", () => { try { localStorage.setItem("lang", els.lang.value); } catch (e) {} render(); });
     $("clearAll").addEventListener("click", clearAll);
@@ -892,9 +950,13 @@
       const act = btn.dataset.act;
       if (act === "clear") return clearAll();
       if (act === "pickLevel") {
-        els.level.value = btn.dataset.level; fillCats(); render();
+        const v = btn.dataset.level;
+        const p = v.startsWith("c:") ? pathOf(v.slice(2)) : "";
+        if (p && p !== els.path.value) setPath(p);
+        els.level.value = v; fillCats(); render();
         els.summary.scrollIntoView({ block: "nearest" }); return;
       }
+      if (act === "pathBoth") { setPath(""); fillCats(); render(); return; }
       if (act === "browseAll") { browseAll = true; render(); return; }
       if (act === "print") { finishRender(); window.print(); return; }
       if (act === "clearFilters") {
